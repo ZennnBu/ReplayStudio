@@ -37,7 +37,7 @@ function cloudConfig(){return {endpoint:$('cloud-endpoint').value.trim().replace
 function cloudHeaders(token){return token?{Authorization:'Bearer '+token}:{};}
 async function cloudRequest(path,options={}){
   const {endpoint,token}=cloudConfig();if(!endpoint||!/^https:\/\//i.test(endpoint))throw new Error('Enter a valid HTTPS API base URL.');
-  const apiPath=path.replace(/^\\/replays/,'/api/replays');return fetch(endpoint+apiPath,{...options,headers:{...cloudHeaders(token),...(options.headers||{})}});
+  const apiPath=path.replace(/^\/replays/,'/api/replays');return fetch(endpoint+apiPath,{...options,headers:{...cloudHeaders(token),...(options.headers||{})}});
 }
 async function refreshCloud(){
   const host=$('cloud-library'),status=$('cloud-status');host.replaceChildren();status.textContent='Connecting…';
