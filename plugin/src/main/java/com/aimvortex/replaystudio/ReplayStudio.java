@@ -167,7 +167,6 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 continue;
             }
             record(player, "player_sample", playerSample(player));
-            record(player, "inventory_sample", inventorySnapshot(player));
             sampleNearbyEntities(session, player);
         }
     }
@@ -350,13 +349,13 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
     @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent e) {
         if (e.getWhoClicked() instanceof Player player && e.getClickedInventory() != null)
-            record(player, "inventory_change", inventorySnapshot(player));
+            Bukkit.getScheduler().runTask(this, () -> record(player, "inventory_change", inventorySnapshot(player)));
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onInventoryDrag(InventoryDragEvent e) {
         if (e.getWhoClicked() instanceof Player player)
-            record(player, "inventory_change", inventorySnapshot(player));
+            Bukkit.getScheduler().runTask(this, () -> record(player, "inventory_change", inventorySnapshot(player)));
     }
 
     @EventHandler
