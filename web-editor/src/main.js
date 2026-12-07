@@ -221,12 +221,24 @@ function renderEntities(t){
     if(mesh.userData.animationKind==='slime'){const pulse=1+Math.sin(t/170)*.07;mesh.scale.set(1/pulse,pulse,1/pulse);}
   }
 }
+const trackSettings={player:{offset:0,start:0,end:Infinity},blocks:{offset:0,start:0,end:Infinity},entities:{offset:0,start:0,end:Infinity},camera:{offset:0,start:0,end:Infinity}};
+function trackClock(name,masterTime){
+  const settings=trackSettings[name]||{offset:0,start:0,end:Infinity};
+  const local=masterTime-(Number(settings.offset)||0);
+  return {time:local,active:local>=Math.max(0,Number(settings.start)||0)&&local<=Number(settings.end||Infinity)};
+}
 function renderAt(t){
-  player.visible=trackVisibility.player;
-  for(const mesh of blockMeshes.values())mesh.visible=trackVisibility.blocks;
-  for(const mesh of entityMeshes.values())mesh.visible=trackVisibility.entities;
-  const p=interpolate(t);if(p){player.position.set(p.x,p.y+.75,p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;}
-  rebuildBlocks(t);renderEntities(t);applyCamera(t);renderer.render(scene,camera);
+  const playerClock=trackClock('player',t),blockClock=trackClock('blocks',t);
+  const entityClock=trackClock('entities',t),cameraClock=trackClock('camera',t);
+  player.visible=trackVisibility.player&&playerClock.active&&playerClock.time>=0;
+  for(const mesh of blockMeshes.values())mesh.visible=trackVisibility.blocks&&blockClock.active;
+  for(const mesh of entityMeshes.values())mesh.visible=trackVisibility.entities&&entityClock.active;
+  const p=playerClock.active?interpolate(playerClock.time):null;
+  if(p){player.position.set(p.x,p.y+.75,p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;}
+  rebuildBlocks(blockClock.active?blockClock.time:-1);
+  if(entityClock.active)renderEntities(entityClock.time);else renderEntities(-1);
+  if(cameraClock.active&&trackVisibility.camera)applyCamera(cameraClock.time);
+  renderer.render(scene,camera);
 }
 function parseReplay(manifestText,eventsText,clientEventsText=null){
   const manifest=JSON.parse(manifestText);
@@ -247,7 +259,7 @@ function parseReplay(manifestText,eventsText,clientEventsText=null){
   samples=events.filter(e=>(e.type==='player_sample'||e.type==='client_player_sample')&&e.data&&Number.isFinite(e.data.x));
   blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break'||e.type==='world_snapshot_block').sort((a,b)=>a.t-b.t);
   entitySamples=events.filter(e=>(e.type==='entity_spawn'||e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid);
-  trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];clearBlocks();
+  trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];for(const setting of Object.values(trackSettings)){setting.offset=0;setting.start=0;setting.end=duration;}clearBlocks();
   ui.empty.classList.add('hidden');ui.status.textContent='REPLAY LOADED';ui.status.style.color='#69dfb0';
   ui.project.textContent=manifest.replay_id||manifest.owner_name||'Imported replay';
   ui.replayName.textContent=manifest.display_name||manifest.replay_id||'Minecraft replay';
@@ -348,6 +360,22 @@ window.ReplayStudioBridge={
   getCameraKeyframes(){return cameraKeys.map((key,index)=>({index,t:key.t}));},
   seekCameraKeyframe(index){const key=cameraKeys[index];if(!key)return;current=key.t;renderAt(current);updateTime();},
   removeCameraKeyframe(index){if(index<0||index>=cameraKeys.length)return;cameraKeys.splice(index,1);renderAt(current);},
+  setTrackTiming(name,offset,start,end){
+    if(!(name in trackSettings))return false;
+    const s=trackSettings[name];s.offset=Math.max(-duration,Math.min(duration,Number(offset)||0));
+    s.start=Math.max(0,Math.min(duration,Number(start)||0));s.end=Math.max(s.start,Math.min(duration,Number(end)||duration));
+    renderAt(current);return true;
+  },
+  getTrackSettings(){return Object.fromEntries(Object.entries(trackSettings).map(([name,s])=>[name,{...s}]));},
+  exportProject(){return JSON.stringify({format:'ReplayStudioProject',version:1,replayId:replay?.manifest?.replay_id||null,trackSettings,cameraKeys,trimStart,trimEnd},null,2);},
+  importProject(project){
+    if(!project||project.format!=='ReplayStudioProject'||Number(project.version)!==1)return false;
+    for(const name of Object.keys(trackSettings)){const s=project.trackSettings?.[name];if(s){trackSettings[name].offset=Number(s.offset)||0;trackSettings[name].start=Math.max(0,Number(s.start)||0);trackSettings[name].end=Math.min(duration,Math.max(trackSettings[name].start,Number(s.end)||duration));}}
+    if(Array.isArray(project.cameraKeys))cameraKeys=project.cameraKeys.filter(k=>Number.isFinite(k.t)&&Array.isArray(k.position)&&Array.isArray(k.target));
+    trimStart=Math.max(0,Math.min(duration,Number(project.trimStart)||0));trimEnd=Math.max(trimStart,Math.min(duration,Number(project.trimEnd)||duration));
+    ui.trimIn.value=Math.round(trimStart/Math.max(1,duration)*1000);ui.trimOut.value=Math.round(trimEnd/Math.max(1,duration)*1000);
+    renderAt(current);updateTime();return true;
+  },
   getReplayInfo(){return replay?{id:replay.manifest.replay_id||replay.manifest.owner_name||'Replay',duration}:null;}
 };
 initScene();
