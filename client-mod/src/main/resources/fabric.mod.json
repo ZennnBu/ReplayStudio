@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "replaystudio",
+  "version": "0.1.0",
+  "name": "ReplayStudio Client",
+  "description": "Optional client-side replay metadata sidecar recorder for ReplayStudio.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.aimvortex.replaystudio.client.ReplayStudioClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": ">=0.141.7"
+  }
+}
