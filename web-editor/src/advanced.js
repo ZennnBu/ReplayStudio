@@ -22,9 +22,9 @@ async function refreshLibrary(){
 function renderKeys(){
   const host=$('advanced-keyframes');if(!host)return;const keys=window.ReplayStudioBridge?.getCameraKeyframes?.()||[];host.replaceChildren();
   if(!keys.length){host.textContent='No camera keys';host.classList.add('muted');return;}host.classList.remove('muted');
-  keys.forEach(key=>{const row=document.createElement('div');row.className='keyframe-item';const label=document.createElement('span');label.textContent='Camera key '+(key.index+1)+' · '+(key.t/1000).toFixed(1)+'s';const actions=document.createElement('div');actions.className='keyframe-actions';
+  keys.forEach(key=>{const row=document.createElement('div');row.className='keyframe-item';const label=document.createElement('span');label.textContent='Key '+(key.index+1);const time=document.createElement('input');time.type='number';time.min='0';time.step='100';time.value=Math.round(key.t);time.title='Keyframe time in milliseconds';time.className='key-time-input';time.addEventListener('change',()=>{window.ReplayStudioBridge?.setCameraKeyframeTime(key.index,Number(time.value));renderKeys();});const actions=document.createElement('div');actions.className='keyframe-actions';
     const go=document.createElement('button');go.className='button';go.textContent='Go';go.addEventListener('click',()=>window.ReplayStudioBridge?.seekCameraKeyframe(key.index));
-    const del=document.createElement('button');del.className='button';del.textContent='×';del.setAttribute('aria-label','Delete camera key');del.addEventListener('click',()=>{window.ReplayStudioBridge?.removeCameraKeyframe(key.index);renderKeys();});actions.append(go,del);row.append(label,actions);host.append(row);});
+    const del=document.createElement('button');del.className='button';del.textContent='×';del.setAttribute('aria-label','Delete camera key');del.addEventListener('click',()=>{window.ReplayStudioBridge?.removeCameraKeyframe(key.index);renderKeys();});actions.append(go,del);row.append(label,time,actions);host.append(row);});
 }
 function renderTrackEditor(){
   const host=$('track-editor');if(!host)return;const settings=window.ReplayStudioBridge?.getTrackSettings?.();if(!settings)return;host.replaceChildren();
