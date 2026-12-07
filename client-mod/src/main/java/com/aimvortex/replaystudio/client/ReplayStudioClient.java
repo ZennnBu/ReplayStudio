@@ -80,7 +80,7 @@ public final class ReplayStudioClient implements ClientModInitializer {
     private static void writeSample(Minecraft client, Player player) {
         ItemStack held = player.getMainHandItem();
         var velocity = player.getDeltaMovement();
-        String dimension = escape(client.level.dimension().location().toString());
+        String dimension = escape(client.level.dimension().toString());
         String item = escape(BuiltInRegistries.ITEM.getKey(held.getItem()).toString());
         String data = "{\"dimension\":\"" + dimension + "\",\"x\":" + player.getX() +
                 ",\"y\":" + player.getY() + ",\"z\":" + player.getZ() +
