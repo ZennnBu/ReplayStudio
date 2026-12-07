@@ -1,13 +1,26 @@
-# Optional Fabric Companion
+# ReplayStudio Fabric Client Companion
 
-**Status: planned — not implemented or buildable yet.**
+**Target:** Minecraft 1.21.11, Fabric Loader 0.18.1, Fabric API 0.141.7+1.21.11, Java 21.
 
-The Paper plugin currently records server-visible events. A separate Fabric client mod is needed to capture client-only visual information and provide the highest-fidelity replay experience.
+This optional client-only mod records higher-frequency local player samples into a sidecar NDJSON file. It is separate from the Paper plugin and does not change server gameplay.
 
-Planned responsibilities:
-- Client-side camera and perspective metadata.
-- Client-only particles, sounds and visual animation events where supported.
-- Versioned handshake and replay-schema compatibility with the Paper plugin.
-- Optional client installation; server-side recording remains available without it.
+## Commands
+- `/rsc start` — start a local client sidecar capture.
+- `/rsc stop` — flush and close the sidecar.
+- `/rsc status` — show whether local capture is active.
 
-The Fabric module will be added only with a pinned Minecraft, Fabric Loader, Fabric API and Loom toolchain so its build can be reproducible. Do not treat this folder as an installable mod.
+Files are saved under:
+`<minecraft-game-directory>/replaystudio/client-captures/`
+
+## Pairing with a server replay
+1. Start the Paper replay with `/replay start`.
+2. Start the client sidecar with `/rsc start` at approximately the same time.
+3. Stop both recordings when finished.
+4. Download the Paper replay ZIP.
+5. Add the sidecar file to the ZIP using the exact filename `client-events.ndjson`.
+6. Import the combined ZIP in the ReplayStudio browser editor.
+
+The editor aligns client samples to the server replay using wall-clock timestamps. Client-side samples supplement server samples; they do not provide a complete visual capture of particles, sounds, skin models or every rendered animation yet.
+
+## Important
+The mod writes locally on the Minecraft device. It is optional and is not required for the Paper plugin to record server-visible events. A sidecar file is not automatically uploaded to the server.
