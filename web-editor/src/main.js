@@ -19,7 +19,7 @@ const ui = {
 
 let scene, camera, renderer, controls, player, playerHead, grid, replay=null, samples=[], blockEvents=[];
 let duration=0, current=0, playing=false, lastFrame=0, trimStart=0, trimEnd=0, cameraKeys=[];
-let blockMeshes=new Map(), blockCursor=0, lastBlockTime=-1, ffmpeg=null, ffmpegLoading=null;
+let blockMeshes=new Map(), blockCursor=0, lastBlockTime=-1, entityMeshes=new Map(), entitySamples=[], ffmpeg=null, ffmpegLoading=null;
 
 function initScene(){
   scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b101c); scene.fog=new THREE.Fog(0x0b101c,45,180);
@@ -85,9 +85,24 @@ function applyCamera(t){
   camera.position.set(...a.position).lerp(new THREE.Vector3(...b.position),f);
   controls.target.set(...a.target).lerp(new THREE.Vector3(...b.target),f);
 }
+function renderEntities(t){
+  const latest=new Map();
+  for(const ev of entitySamples){if(ev.t>t)break;latest.set(ev.data.uuid,ev.data);}
+  for(const [id,mesh] of entityMeshes){if(!latest.has(id)){scene.remove(mesh);entityMeshes.delete(id);}}
+  for(const [id,d] of latest){
+    let mesh=entityMeshes.get(id);
+    if(!mesh){
+      const color=String(d.type||'').includes('PLAYER')?0xe2b36f:0x9b83dc;
+      mesh=new THREE.Mesh(new THREE.BoxGeometry(.65,1.25,.65),new THREE.MeshStandardMaterial({color,roughness:.8}));
+      scene.add(mesh);entityMeshes.set(id,mesh);
+    }
+    mesh.position.set(Number(d.x)||0,(Number(d.y)||0)+.62,Number(d.z)||0);
+    mesh.rotation.y=-(Number(d.yaw)||0)*Math.PI/180;
+  }
+}
 function renderAt(t){
   const p=interpolate(t);if(p){player.position.set(p.x,p.y+.75,p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;}
-  rebuildBlocks(t);applyCamera(t);renderer.render(scene,camera);
+  rebuildBlocks(t);renderEntities(t);applyCamera(t);renderer.render(scene,camera);
 }
 function parseReplay(manifestText,eventsText){
   const manifest=JSON.parse(manifestText);
@@ -95,6 +110,7 @@ function parseReplay(manifestText,eventsText){
   replay={manifest,events};duration=Math.max(Number(manifest.duration_ms)||0,...events.map(e=>Number(e.t)||0));
   samples=events.filter(e=>e.type==='player_sample'&&e.data&&Number.isFinite(e.data.x));
   blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break');
+  entitySamples=events.filter(e=>e.type==='entity_sample'&&e.data&&e.data.uuid);
   trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];clearBlocks();
   ui.empty.classList.add('hidden');ui.status.textContent='REPLAY LOADED';ui.status.style.color='#69dfb0';
   ui.project.textContent=manifest.replay_id||manifest.owner_name||'Imported replay';

@@ -12,6 +12,7 @@ import org.bukkit.event.*;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -135,6 +136,41 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 continue;
             }
             record(player, "player_sample", playerSample(player));
+            sampleNearbyEntities(session, player);
+        }
+    }
+
+    private void sampleNearbyEntities(Session session, Player player) {
+        Set<UUID> seen = new HashSet<>();
+        Location origin = player.getLocation();
+        for (Entity entity : player.getWorld().getNearbyEntities(origin, 48, 32, 48)) {
+            UUID id = entity.getUniqueId();
+            seen.add(id);
+            Location at = entity.getLocation();
+            String data = "{\"uuid\":" + quote(id.toString()) +
+                    ",\"type\":" + quote(entity.getType().name()) +
+                    ",\"world\":" + quote(at.getWorld().getName()) +
+                    ",\"x\":" + at.getX() + ",\"y\":" + at.getY() + ",\"z\":" + at.getZ() +
+                    ",\"yaw\":" + at.getYaw() + ",\"pitch\":" + at.getPitch() +
+                    ",\"name\":" + quote(entity.getCustomName()) + "}";
+            if (session.trackedEntities.add(id)) append(session, "entity_spawn", data);
+            append(session, "entity_sample", data);
+        }
+        for (UUID old : Set.copyOf(session.trackedEntities)) {
+            if (!seen.contains(old)) {
+                append(session, "entity_remove", "{\"uuid\":" + quote(old.toString()) + "}");
+                session.trackedEntities.remove(old);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onEntityDeath(EntityDeathEvent event) {
+        UUID id = event.getEntity().getUniqueId();
+        for (Session session : active.values()) {
+            if (session.trackedEntities.remove(id)) {
+                append(session, "entity_remove", "{\"uuid\":" + quote(id.toString()) + "}");
+            }
         }
     }
 
@@ -176,7 +212,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         long end = s.stoppedAt > 0 ? s.stoppedAt : System.currentTimeMillis();
         String json = "{\n" +
                 "  \"format\": \"replaystudio\",\n" +
-                "  \"schema_version\": 1,\n" +
+                "  \"schema_version\": 2,\n" +
                 "  \"replay_id\": " + quote(s.id) + ",\n" +
                 "  \"owner_uuid\": " + quote(s.owner.toString()) + ",\n" +
                 "  \"owner_name\": " + quote(s.ownerName) + ",\n" +
@@ -204,7 +240,12 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 ",\"yaw\":" + l.getYaw() + ",\"pitch\":" + l.getPitch() +
                 ",\"health\":" + player.getHealth() + ",\"food\":" + player.getFoodLevel() +
                 ",\"sprinting\":" + player.isSprinting() + ",\"sneaking\":" + player.isSneaking() +
-                ",\"on_ground\":" + player.isOnGround() + ",\"held_item\":" + quote(player.getInventory().getItemInMainHand().getType().name()) + "}";
+                ",\"on_ground\":" + player.isOnGround() + ",\"held_item\":" + quote(player.getInventory().getItemInMainHand().getType().name()) +
+                ",\"offhand_item\":" + quote(player.getInventory().getItemInOffHand().getType().name()) +
+                ",\"helmet\":" + quote(player.getInventory().getHelmet() == null ? "AIR" : player.getInventory().getHelmet().getType().name()) +
+                ",\"chestplate\":" + quote(player.getInventory().getChestplate() == null ? "AIR" : player.getInventory().getChestplate().getType().name()) +
+                ",\"leggings\":" + quote(player.getInventory().getLeggings() == null ? "AIR" : player.getInventory().getLeggings().getType().name()) +
+                ",\"boots\":" + quote(player.getInventory().getBoots() == null ? "AIR" : player.getInventory().getBoots().getType().name()) + "}";
     }
 
     private static String position(Location l) {
@@ -530,6 +571,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         volatile long eventCount;
         volatile long droppedEvents;
         volatile long stoppedAt;
+        final Set<UUID> trackedEntities = ConcurrentHashMap.newKeySet();
         BufferedWriter writer;
         Session(String id, UUID owner, String ownerName, String worldName, long startedAt, Path directory) {
             this.id = id; this.owner = owner; this.ownerName = ownerName; this.worldName = worldName;
