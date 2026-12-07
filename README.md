@@ -15,7 +15,8 @@ Replay recording and a mobile-friendly browser editor for Paper 1.21.11, with an
 - Optional token-protected ZIP download endpoint, disabled by default and intended to run behind an HTTPS reverse proxy.
 - /replay open <id> prepares an editor URL and an expiring ZIP download link when configured.
 - Three.js browser editor with playback, trim controls, camera keyframes with smooth spline interpolation, independent player/world/entity/camera visibility tracks, procedural previews for common humanoids, animals, creepers, spiders, slimes and ghasts, and browser-side video export.
-- Browser replay library backed by IndexedDB. Imported ZIPs are stored locally on the current browser/device.
+- Browser replay library backed by IndexedDB, plus edit-project JSON import/export and independently timed player/world/entity/camera tracks.
+- Optional authenticated server-hosted cloud replay library with HTTPS API upload, list, download and delete. Cloud files are stored on the Paper server's disk; this is not a third-party hosted storage provider.
 - Optional Fabric 1.21.11 client companion with /rsc start|stop|status that records local-player sidecar metadata.
 - Browser editor can merge client-events.ndjson from a combined ZIP using wall-clock timestamps.
 - GitHub Actions builds and publishes separate artifacts for the Paper plugin, Fabric client companion and web editor.
@@ -55,9 +56,22 @@ Never expose the raw plugin download port directly to the public internet. Keep 
 ## Known limitations — not a full Flashback-equivalent renderer yet
 - Chunk reconstruction only includes chunks Paper reports as already sent to the recording player during the recording. Chunks outside that sent set, or chunks the player never receives, cannot be reconstructed.
 - Block state geometry is approximated from common block-state strings. Textures/resource packs, block entities, sign text, tile inventories, biome/lighting data, redstone state and all world metadata are not fully reconstructed.
-- Entity previews are procedural approximations, not Minecraft's exact baked models, player skins, armor/equipment layers or complete per-entity animation controllers.
+- Entity previews now include additional species-specific procedural rigs and animation controllers (including bats, bees, wardens, iron golems, guardians, blazes, ender dragons and phantoms), but remain approximations rather than Minecraft's exact baked models, player skins, armor/equipment layers or full vanilla animation controllers.
 - The Fabric sidecar captures selected local-player metadata; it does not capture all client-rendered particles, sounds, shaders or entity animation states.
-- Camera/player/world/entity tracks currently provide track-level visibility and camera keyframe editing; a full professional multitrack clip compositor with independent audio/effect lanes is not implemented.
+- The editor now supports independent timing offsets and in/out ranges for player, world, entity and camera tracks, plus portable edit-project JSON. Dedicated audio/effect lanes, transitions, keyframe curves and a full professional compositor remain future work.
 - IndexedDB is local to one browser/device. There is no hosted cloud upload/sync service or multi-user replay library.
 - Browser video export uses the device CPU and memory. Large replays and high-resolution exports may fail on lower-memory Android devices; try shorter clips and 720p.
 - GitHub Actions build success confirms compilation and bundling only. Live Paper-server testing, Fabric client testing and Android browser runtime/export testing are still required before calling this production-ready.
+
+## Optional server-hosted cloud replay library
+
+This stores uploaded replay ZIPs on the same server disk as the Paper plugin. It is a remote library for the editor, not an external cloud-storage account.
+
+1. In `plugins/ReplayStudio/config.yml`, set `cloud.enabled: true`.
+2. Keep `cloud.api-token` blank on first enable to let the plugin generate a strong token, or set your own long random token.
+3. Add the exact editor origin to `cloud.allowed-origins` (GitHub Pages default: `https://zennnbu.github.io`).
+4. Put the plugin HTTP port behind an HTTPS reverse proxy. Do not expose the raw port directly.
+5. Restart the server. Copy `cloud.api-token` from config.yml into the editor's Bearer token field. Enter the HTTPS server base URL (for example `https://replay-api.example.com`), then choose Load cloud library.
+6. Import a replay ZIP and choose Upload current replay.
+
+The editor expects the plugin API at `/api/replays`. Uploads use a raw `application/zip` request; the API supports listing, download and delete. Maximum upload size is controlled by `cloud.max-upload-mb`. Keep the token private: anyone with it can view, upload and delete items in this cloud library.
