@@ -1,41 +1,63 @@
 # ReplayStudio
 
-Replay recording and a mobile-friendly browser editor for Paper 1.21.11.
+Replay recording and a mobile-friendly browser editor for Paper 1.21.11, with an optional Fabric 1.21.11 client companion.
 
-## Current implementation
+## Implemented in the current development build
 - Manual recording controls: start, stop, pause, resume, status, list, info, rename, delete and share.
 - Player position/rotation, health, hunger, movement state and equipped-item samples.
 - Recording-origin coordinates in the manifest; the editor recenters replay data around the origin.
-- Render-distance-bounded snapshots of already-sent chunks, refreshed as the player moves to discover newly visible chunks without force-loading, plus block place/break events with block-data strings.
-- Nearby entity spawn/sample/removal events, including position, rotation, velocity and living-entity health.
-- Configurable, throttled entity sampling to reduce server overhead.
+- Chunk snapshots limited to chunks already sent to the recording player, bounded by the player's client/server view distance. Newly visible sent chunks are discovered periodically as the player moves; no extra chunks are requested or force-loaded.
+- Block place/break events and block-state strings.
+- Nearby entity spawn/sample/removal events with position, rotation, velocity, custom name and living-entity health.
+- Configurable entity sampling radius and interval.
 - Event-driven inventory snapshots, held-slot changes, hand swaps, item use/consume/drop/pickup and entity interaction events.
 - Bounded asynchronous storage queue and per-player NDJSON replay files.
-- Optional token-protected ZIP download endpoint (disabled by default; requires HTTPS reverse proxy).
-- `/replay open <id>` prints the configured HTTPS editor URL and prepares a one-hour ZIP download link.
-- Three.js editor with playback, block-state-aware cube/slab/stair previews, procedural humanoid, animal, creeper, spider, slime and ghast entity models with movement-specific animation, trim controls, camera keyframe navigation/deletion and smooth spline interpolation, independent player/world/entity/camera tracks, and MP4 export.
-- Browser replay library backed by IndexedDB: imported ZIPs are saved locally on the current device and can be reopened or deleted.
-- Optional Fabric 1.21.11 client sidecar recorder with `/rsc start|stop|status` and a dedicated GitHub Actions JAR artifact.
-- Browser editor can merge `client-events.ndjson` from a combined ZIP using wall-clock timestamps.
-- GitHub Actions build artifacts for the Paper plugin, Fabric client companion and web editor.
+- Optional token-protected ZIP download endpoint, disabled by default and intended to run behind an HTTPS reverse proxy.
+- /replay open <id> prepares an editor URL and an expiring ZIP download link when configured.
+- Three.js browser editor with playback, trim controls, camera keyframes with smooth spline interpolation, independent player/world/entity/camera visibility tracks, procedural previews for common humanoids, animals, creepers, spiders, slimes and ghasts, and browser-side video export.
+- Browser replay library backed by IndexedDB. Imported ZIPs are stored locally on the current browser/device.
+- Optional Fabric 1.21.11 client companion with /rsc start|stop|status that records local-player sidecar metadata.
+- Browser editor can merge client-events.ndjson from a combined ZIP using wall-clock timestamps.
+- GitHub Actions builds and publishes separate artifacts for the Paper plugin, Fabric client companion and web editor.
 
-## Build
-GitHub Actions uses JDK 25 + Gradle 9.2.1 for the Paper plugin and Node.js 22 for the browser editor.
+## Build artifacts
+Open the latest successful ReplayStudio Build run in GitHub Actions and download:
+- ReplayStudio-Paper-1.21.11
+- ReplayStudio-Fabric-1.21.11
+- ReplayStudio-Web-Editor
+
+The Paper plugin is built with JDK 25 + Gradle 9.2.1. The Fabric companion uses JDK 21 + Gradle 9.2.1. The browser editor uses Node.js 22.
 
 ## Commands
-- `/replay start|stop|pause|resume|status|list|info|open|share|delete|rename`
-- `/replaystudio version|reload|recordings|inspect|stop|purge`
+- /replay start|stop|pause|resume|status|list|info|open|share|delete|rename
+- /replaystudio version|reload|recordings|inspect|stop|purge
 
-## Configure the browser editor and replay downloads
-1. Enable GitHub Pages with **Settings → Pages → Build and deployment → GitHub Actions**.
-2. Deploy the `Deploy ReplayStudio Web Editor` workflow and confirm the Pages URL is live.
-3. In `plugins/ReplayStudio/config.yml`, set `editor.base-url` to that HTTPS Pages URL.
-4. For replay ZIP downloads, configure an HTTPS reverse proxy to the plugin's download endpoint, then set `download.enabled: true` and `download.public-base-url` to the HTTPS base URL.
-5. Restart the server.
-6. Use `/replay open <replay-id>`, open the editor URL, download the replay ZIP, then import the ZIP in the browser.
-7. For optional client samples, run `/rsc start` and `/rsc stop` in the Fabric client. Add the resulting sidecar file to the replay ZIP with the exact name `client-events.ndjson`, then import the combined ZIP.
+## One-time GitHub Pages setup
+The repository owner must enable Pages once:
+1. Open repository Settings → Pages.
+2. Under Build and deployment, choose GitHub Actions as the source and save.
+3. Run or re-run Deploy ReplayStudio Web Editor in Actions.
+4. The editor will be published at https://zennnbu.github.io/ReplayStudio/.
 
-Never expose the raw plugin download port directly to the public internet. Keep the endpoint behind a properly configured HTTPS reverse proxy and firewall.
+The workflow cannot create the Pages site automatically because GitHub blocks that repository-level setup action for the workflow token. This is a one-time owner permission/setup step.
 
-## Current release limitations
-This remains a development build, not a full Flashback-equivalent renderer. World snapshots are limited to chunks already sent to the player at recording start; chunks not yet sent or unloaded before capture may be absent, and chunks newly entered later are not guaranteed to be snapshotted. Block shapes are approximated from common block-state strings; textures, block entities, tile inventories, biome/lighting data, redstone state and complete world metadata are not reconstructed. Entity templates are articulated approximations, not the game's exact baked models, skins, equipment layers or complete animation controllers. The Fabric companion records local player metadata to a sidecar; it does not capture all client-rendered particles, sounds, shaders or entity animations. The browser library stores imported replay ZIPs only in that browser's IndexedDB on that device; it is not cloud sync or a server upload service. Browser MP4 export uses the phone/PC CPU and memory and may fail on lower-memory devices. Real-server and Android runtime testing is still required.
+## Configure the server and replay downloads
+1. Install the Paper plugin JAR in plugins/ and restart the server.
+2. Set editor.base-url in plugins/ReplayStudio/config.yml to the HTTPS Pages URL.
+3. To enable ZIP sharing, configure an HTTPS reverse proxy to the plugin's download endpoint, then set download.enabled: true and download.public-base-url to that HTTPS base URL.
+4. Restart the server.
+5. Use /replay start, record, then /replay stop.
+6. Open a replay with /replay open <replay-id>; import the downloaded ZIP in the browser editor.
+7. For optional client samples, run /rsc start and /rsc stop in the Fabric client. Add client-events.ndjson to the replay ZIP, then import the combined ZIP.
+
+Never expose the raw plugin download port directly to the public internet. Keep it behind a properly configured HTTPS reverse proxy and firewall.
+
+## Known limitations — not a full Flashback-equivalent renderer yet
+- Chunk reconstruction only includes chunks Paper reports as already sent to the recording player during the recording. Chunks outside that sent set, or chunks the player never receives, cannot be reconstructed.
+- Block state geometry is approximated from common block-state strings. Textures/resource packs, block entities, sign text, tile inventories, biome/lighting data, redstone state and all world metadata are not fully reconstructed.
+- Entity previews are procedural approximations, not Minecraft's exact baked models, player skins, armor/equipment layers or complete per-entity animation controllers.
+- The Fabric sidecar captures selected local-player metadata; it does not capture all client-rendered particles, sounds, shaders or entity animation states.
+- Camera/player/world/entity tracks currently provide track-level visibility and camera keyframe editing; a full professional multitrack clip compositor with independent audio/effect lanes is not implemented.
+- IndexedDB is local to one browser/device. There is no hosted cloud upload/sync service or multi-user replay library.
+- Browser video export uses the device CPU and memory. Large replays and high-resolution exports may fail on lower-memory Android devices; try shorter clips and 720p.
+- GitHub Actions build success confirms compilation and bundling only. Live Paper-server testing, Fabric client testing and Android browser runtime/export testing are still required before calling this production-ready.
