@@ -145,6 +145,10 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
      * single storage worker because ChunkSnapshot is thread-safe.
      */
     private void snapshotNearbyBlocks(Player player, Session session) {
+        // Re-scan the client's currently sent chunks periodically. This discovers
+        // chunks as the player moves without asking Paper to load any new chunks.
+        if (!session.recording || session.snapshotTask != null) return;
+
         int clientDistance = Math.max(2, Math.min(32, player.getClientViewDistance()));
         int sendDistance = player.getSendViewDistance();
         if (sendDistance > 0) clientDistance = Math.min(clientDistance, sendDistance);
@@ -157,24 +161,21 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
             int dx = Math.abs(chunk.getX() - playerChunkX);
             int dz = Math.abs(chunk.getZ() - playerChunkZ);
             if (dx > clientDistance || dz > clientDistance) continue;
-            visibleChunks.add(chunk);
+            long key = (((long) chunk.getX()) << 32) ^ (chunk.getZ() & 0xffffffffL);
+            if (!session.snapshotChunkKeys.contains(key)) visibleChunks.add(chunk);
         }
+
         visibleChunks.sort(Comparator.comparingLong(chunk -> {
             long dx = (long) chunk.getX() - playerChunkX;
             long dz = (long) chunk.getZ() - playerChunkZ;
             return dx * dx + dz * dz;
         }));
 
-        session.snapshotChunksTotal = visibleChunks.size();
-        if (visibleChunks.isEmpty()) {
-            getLogger().warning("No already-sent chunks were available for replay snapshot " + session.id +
-                    "; no extra chunks were loaded.");
-            return;
-        }
-
+        if (visibleChunks.isEmpty()) return;
         final Iterator<Chunk> iterator = visibleChunks.iterator();
         int chunksPerTick = Math.max(1, Math.min(4,
                 getConfig().getInt("recording.snapshot-chunks-per-tick", 1)));
+        session.snapshotChunksTotal += visibleChunks.size();
         session.snapshotTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
             if (!session.recording || !iterator.hasNext()) {
                 if (session.snapshotTask != null) session.snapshotTask.cancel();
@@ -184,11 +185,15 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
             for (int i = 0; i < chunksPerTick && iterator.hasNext(); i++) {
                 Chunk chunk = iterator.next();
                 if (!chunk.getWorld().isChunkLoaded(chunk.getX(), chunk.getZ())) continue;
+                long key = (((long) chunk.getX()) << 32) ^ (chunk.getZ() & 0xffffffffL);
+                if (!session.snapshotChunkKeys.add(key)) continue;
 
                 ChunkSnapshot snapshot = chunk.getChunkSnapshot();
                 int minY = chunk.getWorld().getMinHeight();
                 int maxY = chunk.getWorld().getMaxHeight();
-                queue(session, () -> writeChunkSnapshot(session, snapshot, minY, maxY));
+                if (!queue(session, () -> writeChunkSnapshot(session, snapshot, minY, maxY))) {
+                    session.snapshotChunkKeys.remove(key);
+                }
             }
             if (!iterator.hasNext()) {
                 if (session.snapshotTask != null) session.snapshotTask.cancel();
@@ -253,6 +258,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
             int schedulerInterval = Math.max(1, getConfig().getInt("recording.sample-interval-ticks", 2));
             int entityEveryRuns = Math.max(1, (int) Math.ceil(entityInterval / (double) schedulerInterval));
             if (session.entitySampleCounter % entityEveryRuns == 0) sampleNearbyEntities(session, player);
+            if (session.entitySampleCounter % 10 == 0) snapshotNearbyBlocks(player, session);
         }
     }
 
@@ -791,6 +797,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         volatile long droppedEvents;
         volatile long stoppedAt;
         final Set<UUID> trackedEntities = ConcurrentHashMap.newKeySet();
+        final Set<Long> snapshotChunkKeys = ConcurrentHashMap.newKeySet();
         BufferedWriter writer;
         int entitySampleCounter;
         volatile BukkitTask snapshotTask;
