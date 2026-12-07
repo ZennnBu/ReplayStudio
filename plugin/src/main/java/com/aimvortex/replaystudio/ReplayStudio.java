@@ -161,7 +161,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
             int dx = Math.abs(chunk.getX() - playerChunkX);
             int dz = Math.abs(chunk.getZ() - playerChunkZ);
             if (dx > clientDistance || dz > clientDistance) continue;
-            long key = (((long) chunk.getX()) << 32) ^ (chunk.getZ() & 0xffffffffL);
+            String key = chunk.getWorld().getName() + ":" + chunk.getX() + ":" + chunk.getZ();
             if (!session.snapshotChunkKeys.contains(key)) visibleChunks.add(chunk);
         }
 
@@ -797,7 +797,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         volatile long droppedEvents;
         volatile long stoppedAt;
         final Set<UUID> trackedEntities = ConcurrentHashMap.newKeySet();
-        final Set<Long> snapshotChunkKeys = ConcurrentHashMap.newKeySet();
+        final Set<String> snapshotChunkKeys = ConcurrentHashMap.newKeySet();
         BufferedWriter writer;
         int entitySampleCounter;
         volatile BukkitTask snapshotTask;
