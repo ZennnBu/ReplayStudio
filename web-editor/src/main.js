@@ -294,6 +294,30 @@ function makeEntityModel(typeName){
   }
   group.userData.modelType=type;return group;
 }
+function applyEntityEquipment(mesh,equipment){
+  const source=equipment&&typeof equipment==='object'?equipment:{};
+  const signature=JSON.stringify(source);
+  if(mesh.userData.equipmentSignature===signature)return;
+  for(const node of mesh.userData.equipmentNodes||[]){mesh.remove(node);node.geometry?.dispose();node.material?.dispose();}
+  mesh.userData.equipmentNodes=[];
+  const add=(slot,geometry,position,materialName)=>{
+    const node=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:materialColor(materialName),metalness:/iron|gold|diamond|netherite/.test(materialName.toLowerCase())?.35:0,roughness:.72}));
+    node.position.set(...position);node.userData.slot=slot;mesh.add(node);mesh.userData.equipmentNodes.push(node);
+  };
+  for(const [slot,item] of Object.entries(source)){
+    const material=String(item?.material||'');
+    if(slot==='HEAD')add(slot,new THREE.BoxGeometry(.62,.22,.62),[0,1.98,0],material);
+    else if(slot==='CHEST')add(slot,new THREE.BoxGeometry(.68,.72,.5),[0,1.15,0],material);
+    else if(slot==='LEGS')add(slot,new THREE.BoxGeometry(.55,.58,.44),[0,.55,0],material);
+    else if(slot==='FEET'){add(slot,new THREE.BoxGeometry(.3,.18,.42),[-.18,.08,-.04],material);add(slot,new THREE.BoxGeometry(.3,.18,.42),[.18,.08,-.04],material);}
+    else if(slot==='HAND'||slot==='OFF_HAND'){
+      const x=slot==='HAND'?.48:-.48;
+      add(slot,new THREE.BoxGeometry(.14,.55,.14),[x,.88,-.12],material);
+      if(/sword|axe|pickaxe|shovel|hoe|trident/.test(material.toLowerCase()))add(slot,new THREE.BoxGeometry(.12,.32,.12),[x,.52,-.12],material);
+    }
+  }
+  mesh.userData.equipmentSignature=signature;
+}
 function renderEntities(t){
   const latest=new Map(), next=new Map(), removed=new Set();
   for(const ev of entitySamples){
@@ -318,6 +342,7 @@ function renderEntities(t){
       mesh=makeEntityModel(d.type);mesh.visible=trackVisibility.entities;
       scene.add(mesh);entityMeshes.set(id,mesh);
     }
+    applyEntityEquipment(mesh,d.equipment);
     mesh.position.set(x,y,z);
     mesh.rotation.y=-yaw*Math.PI/180;
     const limbs=mesh.userData.limbs||[];
