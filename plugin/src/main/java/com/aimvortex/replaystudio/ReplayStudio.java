@@ -209,17 +209,17 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                     var blockData = snapshot.getBlockData(x, y, z);
                     var material = blockData.getMaterial();
                     if (material.isAir()) continue;
-                    String data = "{\\"world\\":" + quote(worldName) +
-                            ",\\"x\\":" + (baseX + x) + ",\\"y\\":" + y +
-                            ",\\"z\\":" + (baseZ + z) +
-                            ",\\"material\\":" + quote(material.name()) +
-                            ",\\"block_data\\":" + quote(blockData.getAsString()) +
-                            ",\\"chunk_x\\":" + snapshot.getX() +
-                            ",\\"chunk_z\\":" + snapshot.getZ() + "}";
+                    String data = "{\"world\":" + quote(worldName) +
+                            ",\"x\":" + (baseX + x) + ",\"y\":" + y +
+                            ",\"z\":" + (baseZ + z) +
+                            ",\"material\":" + quote(material.name()) +
+                            ",\"block_data\":" + quote(blockData.getAsString()) +
+                            ",\"chunk_x\":" + snapshot.getX() +
+                            ",\"chunk_z\":" + snapshot.getZ() + "}";
                     long timestamp = System.currentTimeMillis();
                     long elapsed = Math.max(0L, timestamp - session.startedAt);
-                    String line = "{\\"t\\":" + elapsed + ",\\"timestamp_ms\\":" + timestamp +
-                            ",\\"type\\":\\"world_snapshot_block\\",\\"data\\":" + data + "}";
+                    String line = "{\"t\":" + elapsed + ",\"timestamp_ms\":" + timestamp +
+                            ",\"type\":\"world_snapshot_block\",\"data\":" + data + "}";
                     session.writer.write(line);
                     session.writer.newLine();
                     session.eventCount++;
