@@ -343,7 +343,11 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                     ",\"vx\":" + entity.getVelocity().getX() + ",\"vy\":" + entity.getVelocity().getY() +
                     ",\"vz\":" + entity.getVelocity().getZ() +
                     ",\"living\":" + (entity instanceof org.bukkit.entity.LivingEntity) +
-                    ",\"health\":" + (entity instanceof org.bukkit.entity.LivingEntity living ? living.getHealth() : -1) + "}";
+                    ",\"health\":" + (entity instanceof org.bukkit.entity.LivingEntity living ? living.getHealth() : -1) +
+                    ",\"equipment\":" + entityEquipmentJson(entity) +
+                    ",\"pose\":" + quote(entity instanceof org.bukkit.entity.LivingEntity living ? living.getPose().name() : "STANDING") +
+                    ",\"gliding\":" + (entity instanceof org.bukkit.entity.LivingEntity living && living.isGliding()) +
+                    ",\"swimming\":" + (entity instanceof org.bukkit.entity.LivingEntity living && living.isSwimming()) + "}";
             if (session.trackedEntities.add(id)) append(session, "entity_spawn", data);
             append(session, "entity_sample", data);
         }
@@ -353,6 +357,27 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 session.trackedEntities.remove(old);
             }
         }
+    }
+
+    private String entityEquipmentJson(Entity entity) {
+        if (!(entity instanceof org.bukkit.entity.LivingEntity living) || living.getEquipment() == null) return "{}";
+        StringBuilder json = new StringBuilder("{");
+        org.bukkit.inventory.EquipmentSlot[] slots = {
+                org.bukkit.inventory.EquipmentSlot.HAND, org.bukkit.inventory.EquipmentSlot.OFF_HAND,
+                org.bukkit.inventory.EquipmentSlot.HEAD, org.bukkit.inventory.EquipmentSlot.CHEST,
+                org.bukkit.inventory.EquipmentSlot.LEGS, org.bukkit.inventory.EquipmentSlot.FEET
+        };
+        boolean first = true;
+        for (org.bukkit.inventory.EquipmentSlot slot : slots) {
+            org.bukkit.inventory.ItemStack item = living.getEquipment().getItem(slot);
+            if (item == null || item.getType().isAir()) continue;
+            if (!first) json.append(',');
+            first = false;
+            json.append(quote(slot.name())).append(":{\"material\":")
+                    .append(quote(item.getType().name())).append(",\"amount\":")
+                    .append(item.getAmount()).append('}');
+        }
+        return json.append('}').toString();
     }
 
     @EventHandler
