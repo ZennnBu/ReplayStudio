@@ -1,28 +1,32 @@
 # ReplayStudio
 
-Replay recording and browser-based cinematic editor for Paper 1.21.11.
+Replay recording and a mobile-friendly browser editor for Paper 1.21.11.
 
 ## Current implementation
-- Paper plugin with manual start/stop/pause/resume, player samples and selected gameplay event capture.
-- Per-player replay manifests and NDJSON streams written through a bounded asynchronous storage queue.
-- Optional token-protected ZIP download endpoint. It is disabled until the server owner configures an HTTPS reverse proxy.
-- Responsive Three.js browser editor with replay import, 3D player/event preview, timeline, trim controls, camera keyframes and MP4 export.
-- GitHub Actions build artifacts for the Paper plugin and browser editor, plus a GitHub Pages deployment workflow.
+- Manual recording controls: start, stop, pause, resume, status, list, info, rename, delete and share.
+- Player position/rotation, health, hunger, movement state and equipped-item samples.
+- Bounded nearby block snapshot at recording start, plus block place/break events.
+- Nearby entity spawn/sample/removal events, including position, rotation, velocity and living-entity health.
+- Event-driven inventory snapshots, held-slot changes, hand swaps, item use/consume/drop/pickup and entity interaction events.
+- Bounded asynchronous storage queue and per-player NDJSON replay files.
+- Optional token-protected ZIP download endpoint (disabled by default; requires HTTPS reverse proxy).
+- Three.js editor with player playback, snapshot/place/break block preview, interpolated entity movement, trim controls, camera keyframes and MP4 export.
+- GitHub Actions build artifacts for the plugin and web editor.
 
 ## Build
-The workflow uses JDK 25 and Gradle 9.2.1 for the Paper plugin, and Node.js 22 for the browser editor.
+GitHub Actions uses JDK 25 + Gradle 9.2.1 for the Paper plugin and Node.js 22 for the browser editor.
 
 ## Commands
-- `/replay start|stop|pause|resume|status|list|info|open|share|delete|rename`
+- `/replay start|stop|pause|resume|status|list|info|share|delete|rename`
 - `/replaystudio version|reload|recordings|inspect|stop|purge`
 
-## Enable mobile replay downloads
-1. Configure a secure HTTPS reverse proxy to the plugin's download port.
-2. In `plugins/ReplayStudio/config.yml`, set `download.enabled: true` and `download.public-base-url: 'https://your-replay-domain.example'`.
+## Enable replay downloads
+1. Configure an HTTPS reverse proxy to the plugin's download endpoint.
+2. In `plugins/ReplayStudio/config.yml`, set `download.enabled: true` and `download.public-base-url` to the HTTPS base URL.
 3. Restart the server.
-4. Players use `/replay share <replay-id>`; the one-hour link downloads a ZIP that can be imported into the web editor.
+4. Use `/replay share <replay-id>`. The generated token link expires after one hour.
 
-Do not expose the plugin port directly to the public internet without a secure reverse proxy. The endpoint serves only token-authorized replay ZIPs.
+Never expose the raw plugin download port directly to the public internet. Keep the endpoint behind a properly configured HTTPS reverse proxy and firewall.
 
-## Accuracy and release status
-This is an actively developed milestone, not yet a full Flashback-equivalent release. The recorder currently captures player movement and selected events. Complete chunk snapshots, richer entity/client capture, the full Fabric companion and exact world reconstruction remain unfinished. MP4 export is performed locally in the browser and depends on device/browser encoding support.
+## Release status and limitations
+This is a development milestone, not a full Flashback-equivalent release. The block snapshot is a bounded area around the recording player, not a complete world/chunk snapshot. The editor uses simplified geometric representations, not Minecraft's complete block-state and entity model renderer. The optional Fabric companion is planned but not implemented. Client-only particles, sounds, exact animations and pixel-perfect reconstruction are not captured. Browser MP4 export uses the phone/PC CPU and memory and may fail on lower-memory devices. Real-server and Android runtime testing is still required.
