@@ -83,6 +83,43 @@ function makeBlockMesh(data){
     step.position.set(0,half==='top'?-.25:.25,facing==='north'?.25:facing==='south'?-.25:0);
     if(facing==='east'||facing==='west'){step.geometry.dispose();step.geometry=new THREE.BoxGeometry(.5,.5,1);step.position.set(facing==='east'?.25:-.25,half==='top'?-.25:.25,0);}
     group.add(step);
+  }else if(state.includes('_fence[')||state.includes('_wall[')){
+    add(new THREE.BoxGeometry(.25,1,.25));
+    const connections=['north','south','east','west'].filter(side=>new RegExp(side+'=true').test(state));
+    for(const side of connections){
+      if(side==='north'||side==='south'){
+        const z=side==='north'?.34:-.34;
+        add(new THREE.BoxGeometry(.16,.12,.42),0,.68,z);
+        add(new THREE.BoxGeometry(.16,.12,.42),0,.36,z);
+      }else{
+        const x=side==='west'?.34:-.34;
+        add(new THREE.BoxGeometry(.42,.12,.16),x,.68,0);
+        add(new THREE.BoxGeometry(.42,.12,.16),x,.36,0);
+      }
+    }
+  }else if(state.includes('_pane[')||state.includes('_iron_bars[')){
+    const ns=/north=true|south=true/.test(state),ew=/east=true|west=true/.test(state);
+    if(ns||!ew)add(new THREE.BoxGeometry(.08,1,1));
+    if(ew||!ns)add(new THREE.BoxGeometry(1,1,.08));
+  }else if(state.includes('_door[')){
+    const facing=(state.match(/facing=(north|south|east|west)/)||[])[1]||'north';
+    const hinge=(state.match(/hinge=(left|right)/)||[])[1]||'left';
+    const slab=new THREE.Mesh(new THREE.BoxGeometry(.12,1,.94),material);
+    slab.position.set(0,0,0);
+    if(facing==='east'||facing==='west')slab.geometry=new THREE.BoxGeometry(.94,1,.12);
+    slab.rotation.y=(hinge==='left'?1:-1)*(facing==='north'?0:facing==='south'?Math.PI:facing==='east'?Math.PI/2:-Math.PI/2);
+    group.add(slab);
+  }else if(state.includes('_trapdoor[')){
+    const open=/open=true/.test(state),top=/half=top/.test(state);
+    const plate=new THREE.Mesh(new THREE.BoxGeometry(1,.16,1),material);
+    plate.position.y=open?0:top?.42:-.42;group.add(plate);
+  }else if(state.includes('_carpet[')||state.includes('_pressure_plate[')){
+    add(new THREE.BoxGeometry(1,.07,1),0,-.465,0);
+  }else if(state.includes('_button[')){
+    add(new THREE.BoxGeometry(.22,.1,.12),0,-.4,-.43);
+  }else if(state.includes('_torch')||state.includes('_lantern')){
+    add(new THREE.BoxGeometry(.16,.62,.16),0,-.18,0);
+    if(state.includes('lantern'))add(new THREE.BoxGeometry(.38,.38,.38),0,.18,0);
   }else{
     add(new THREE.BoxGeometry(1,1,1));
   }
