@@ -378,7 +378,7 @@ function renderAt(t){
   for(const mesh of blockMeshes.values())mesh.visible=trackVisibility.blocks&&blockClock.active;
   for(const mesh of entityMeshes.values())mesh.visible=trackVisibility.entities&&entityClock.active;
   const p=playerClock.active?interpolate(playerClock.time):null;
-  if(p){applyEntityEquipment(player,p.equipment);player.position.set(p.x,p.y+(p.sneaking?.62:.75),p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;player.rotation.x=p.swimming?-.75:p.gliding?-.35:0;player.scale.y=p.sneaking?.82:1;playerHead.rotation.x=-(p.pitch||0)*Math.PI/180;}
+  if(p){applyEntityEquipment(player,p.equipment);player.position.set(p.x,p.y+(p.sneaking ? 0.62 : 0.75),p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;player.rotation.x=p.swimming?-.75:p.gliding?-.35:0;player.scale.y=p.sneaking ? 0.82 : 1;playerHead.rotation.x=-(p.pitch||0)*Math.PI/180;}
   rebuildBlocks(blockClock.active?blockClock.time:-1);
   rebuildTileEntities(blockClock.active?blockClock.time:-1);
   if(entityClock.active)renderEntities(entityClock.time);else renderEntities(-1);
