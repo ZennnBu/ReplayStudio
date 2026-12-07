@@ -401,9 +401,9 @@ function parseReplay(manifestText,eventsText,clientEventsText=null){
   const oz=Number.isFinite(Number(manifest.origin_z))?Number(manifest.origin_z):0;
   for(const event of events){const d=event.data;if(d&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number.isFinite(d.z)){d.x-=ox;d.y-=oy;d.z-=oz;}}
   replay={manifest,events};duration=Math.max(Number(manifest.duration_ms)||0,...events.map(e=>Number(e.t)||0));
-  samples=events.filter(e=>(e.type==='player_sample'||e.type==='client_player_sample')&&e.data&&Number.isFinite(e.data.x));
+  samples=events.filter(e=>(e.type==='player_sample'||e.type==='client_player_sample')&&e.data&&Number.isFinite(e.data.x)).sort((a,b)=>a.t-b.t);
   blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break'||e.type==='world_snapshot_block').sort((a,b)=>a.t-b.t);
-  entitySamples=events.filter(e=>(e.type==='entity_spawn'||e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid);
+  entitySamples=events.filter(e=>(e.type==='entity_spawn'||e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid).sort((a,b)=>a.t-b.t);
   blockEntityEvents=events.filter(e=>e.type==='block_entity_snapshot'&&e.data).sort((a,b)=>a.t-b.t);
   trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];for(const setting of Object.values(trackSettings)){setting.offset=0;setting.start=0;setting.end=duration;}clearBlocks();
   ui.empty.classList.add('hidden');ui.status.textContent='REPLAY LOADED';ui.status.style.color='#69dfb0';
