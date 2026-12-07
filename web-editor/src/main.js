@@ -121,15 +121,23 @@ function renderAt(t){
   const p=interpolate(t);if(p){player.position.set(p.x,p.y+.75,p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;}
   rebuildBlocks(t);renderEntities(t);applyCamera(t);renderer.render(scene,camera);
 }
-function parseReplay(manifestText,eventsText){
+function parseReplay(manifestText,eventsText,clientEventsText=null){
   const manifest=JSON.parse(manifestText);
-  const events=eventsText.split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line)).sort((a,b)=>a.t-b.t);
+  const events=eventsText.split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line));
+  if(clientEventsText){
+    const startedAt=Number(manifest.started_at)||0;
+    const sidecar=clientEventsText.split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line))
+      .filter(event=>event.type==='client_player_sample'&&Number.isFinite(Number(event.timestamp_ms)))
+      .map(event=>({...event,t:Math.max(0,Number(event.timestamp_ms)-startedAt)}));
+    events.push(...sidecar);
+  }
+  events.sort((a,b)=>a.t-b.t);
   const ox=Number.isFinite(Number(manifest.origin_x))?Number(manifest.origin_x):0;
   const oy=Number.isFinite(Number(manifest.origin_y))?Number(manifest.origin_y):0;
   const oz=Number.isFinite(Number(manifest.origin_z))?Number(manifest.origin_z):0;
   for(const event of events){const d=event.data;if(d&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number.isFinite(d.z)){d.x-=ox;d.y-=oy;d.z-=oz;}}
   replay={manifest,events};duration=Math.max(Number(manifest.duration_ms)||0,...events.map(e=>Number(e.t)||0));
-  samples=events.filter(e=>e.type==='player_sample'&&e.data&&Number.isFinite(e.data.x));
+  samples=events.filter(e=>(e.type==='player_sample'||e.type==='client_player_sample')&&e.data&&Number.isFinite(e.data.x));
   blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break'||e.type==='world_snapshot_block').sort((a,b)=>a.t-b.t);
   entitySamples=events.filter(e=>(e.type==='entity_spawn'||e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid);
   trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];clearBlocks();
@@ -146,15 +154,17 @@ function parseReplay(manifestText,eventsText){
 async function importFile(file){
   if(!file)return;
   try{
-    let manifestText,eventsText;
+    let manifestText,eventsText,clientEventsText=null;
     if(file.name.toLowerCase().endsWith('.zip')){
       const zip=await JSZip.loadAsync(file);
       const manifestFile=Object.values(zip.files).find(f=>!f.dir&&f.name.endsWith('manifest.json'));
       const eventsFile=Object.values(zip.files).find(f=>!f.dir&&f.name.endsWith('events.ndjson'));
+      const clientFile=Object.values(zip.files).find(f=>!f.dir&&f.name.endsWith('client-events.ndjson'));
       if(!manifestFile||!eventsFile)throw new Error('ZIP must contain manifest.json and events.ndjson.');
       [manifestText,eventsText]=await Promise.all([manifestFile.async('text'),eventsFile.async('text')]);
+      if(clientFile)clientEventsText=await clientFile.async('text');
     }else throw new Error('Import a replay ZIP containing manifest.json and events.ndjson.');
-    parseReplay(manifestText,eventsText);
+    parseReplay(manifestText,eventsText,clientEventsText);
   }catch(err){alert('Could not open replay: '+err.message);}
 }
 function setTrim(){
