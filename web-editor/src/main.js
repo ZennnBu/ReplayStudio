@@ -37,7 +37,7 @@ function initScene(){
   floor.rotation.x=-Math.PI/2; floor.position.y=-.03; scene.add(floor);
   player=new THREE.Mesh(new THREE.BoxGeometry(.7,1.45,.45),new THREE.MeshStandardMaterial({color:0x38c8ed,roughness:.65}));
   playerHead=new THREE.Mesh(new THREE.BoxGeometry(.48,.48,.48),new THREE.MeshStandardMaterial({color:0xd6b18b}));
-  player.add(playerHead); playerHead.position.y=.95; player.position.y=.75; scene.add(player);
+  player.add(playerHead); playerHead.position.y=.95; player.position.y=.75; player.userData.playerModel=true; scene.add(player);
   resize(); window.addEventListener('resize',resize); animate(0);
 }
 function resize(){
@@ -306,10 +306,10 @@ function applyEntityEquipment(mesh,equipment){
   };
   for(const [slot,item] of Object.entries(source)){
     const material=String(item?.material||'');
-    if(slot==='HEAD')add(slot,new THREE.BoxGeometry(.62,.22,.62),[0,1.98,0],material);
-    else if(slot==='CHEST')add(slot,new THREE.BoxGeometry(.68,.72,.5),[0,1.15,0],material);
-    else if(slot==='LEGS')add(slot,new THREE.BoxGeometry(.55,.58,.44),[0,.55,0],material);
-    else if(slot==='FEET'){add(slot,new THREE.BoxGeometry(.3,.18,.42),[-.18,.08,-.04],material);add(slot,new THREE.BoxGeometry(.3,.18,.42),[.18,.08,-.04],material);}
+    if(slot==='HEAD')add(slot,new THREE.BoxGeometry(.62,.22,.62),[0,mesh.userData.playerModel?1.02:1.98,0],material);
+    else if(slot==='CHEST')add(slot,new THREE.BoxGeometry(.68,.72,.5),[0,mesh.userData.playerModel?.55:1.15,0],material);
+    else if(slot==='LEGS')add(slot,new THREE.BoxGeometry(.55,.58,.44),[0,mesh.userData.playerModel?.16:.55,0],material);
+    else if(slot==='FEET'){const footY=mesh.userData.playerModel?.02:.08;add(slot,new THREE.BoxGeometry(.3,.18,.42),[-.18,footY,-.04],material);add(slot,new THREE.BoxGeometry(.3,.18,.42),[.18,footY,-.04],material);}
     else if(slot==='HAND'||slot==='OFF_HAND'){
       const x=slot==='HAND'?.48:-.48;
       add(slot,new THREE.BoxGeometry(.14,.55,.14),[x,.88,-.12],material);
