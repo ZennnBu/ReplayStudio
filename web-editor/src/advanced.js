@@ -33,6 +33,13 @@ function renderTrackEditor(){
     [['Offset',value.offset],['In',value.start],['Out',Number.isFinite(value.end)?value.end:0]].forEach(([caption,initial])=>{const field=document.createElement('label');field.textContent=caption;const input=document.createElement('input');input.type='number';input.step='100';input.value=Math.round(initial);input.dataset.track=key;input.dataset.field=caption.toLowerCase();field.append(input);row.append(field);});
     row.querySelectorAll('input').forEach(input=>input.addEventListener('change',()=>{const all=[...row.querySelectorAll('input')];window.ReplayStudioBridge?.setTrackTiming(key,Number(all[0].value),Number(all[1].value),Number(all[2].value));renderTrackEditor();}));host.append(row);});
 }
+function renderEventLanes(){
+  const host=$('event-lanes');if(!host)return;const events=window.ReplayStudioBridge?.getEventLanes?.()||[];host.replaceChildren();
+  if(!events.length){host.textContent='No recorded event markers';host.classList.add('muted');return;}host.classList.remove('muted');
+  const groups=[['World',events.filter(e=>/block_|world_|block_entity/.test(e.type))],['Entities',events.filter(e=>/entity_|damage/.test(e.type))],['Inventory',events.filter(e=>/inventory|item_|hand_|consume|pickup|drop/.test(e.type))],['Effects',events.filter(e=>/sound|particle|effect|camera/.test(e.type))],['Session',events.filter(e=>/record_|client_record/.test(e.type))]];
+  for(const [name,items] of groups){if(!items.length)continue;const section=document.createElement('div');section.className='event-lane';const heading=document.createElement('strong');heading.textContent=name+' · '+items.length;section.append(heading);
+    const markers=document.createElement('div');markers.className='event-markers';items.slice(0,120).forEach(item=>{const button=document.createElement('button');button.type='button';button.className='event-marker';button.title=item.type+' · '+(item.t/1000).toFixed(2)+'s';button.textContent=(item.t/1000).toFixed(1)+'s '+item.type.replaceAll('_',' ');button.addEventListener('click',()=>window.ReplayStudioBridge?.seek(item.t));markers.append(button);});section.append(markers);host.append(section);}
+}
 function cloudConfig(){return {endpoint:$('cloud-endpoint').value.trim().replace(/\/$/,''),token:$('cloud-token').value.trim()};}
 function cloudHeaders(token){return token?{Authorization:'Bearer '+token}:{};}
 async function cloudRequest(path,options={}){
@@ -67,5 +74,5 @@ $('cloud-endpoint')?.addEventListener('change',event=>sessionStorage.setItem('re
 $('cloud-token')?.addEventListener('change',event=>sessionStorage.setItem('replaystudio-cloud-token',event.target.value));
 $('cloud-endpoint').value=sessionStorage.getItem('replaystudio-cloud-endpoint')||'';
 $('cloud-token').value=sessionStorage.getItem('replaystudio-cloud-token')||'';
-window.addEventListener('replaystudio:loaded',event=>{saveReplay(event.detail?.file);$('advanced-add-key').disabled=false;renderKeys();renderTrackEditor();});
+window.addEventListener('replaystudio:loaded',event=>{saveReplay(event.detail?.file);$('advanced-add-key').disabled=false;renderKeys();renderTrackEditor();renderEventLanes();});
 refreshLibrary();
