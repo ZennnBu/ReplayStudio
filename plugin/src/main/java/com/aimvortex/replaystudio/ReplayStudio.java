@@ -224,8 +224,10 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
     }
 
     private void append(Session session, String type, String data) {
-        long elapsed = Math.max(0L, System.currentTimeMillis() - session.startedAt);
-        String line = "{\"t\":" + elapsed + ",\"type\":" + quote(type) + ",\"data\":" + data + "}";
+        long timestamp = System.currentTimeMillis();
+        long elapsed = Math.max(0L, timestamp - session.startedAt);
+        String line = "{\"t\":" + elapsed + ",\"timestamp_ms\":" + timestamp +
+                ",\"type\":" + quote(type) + ",\"data\":" + data + "}";
         session.eventCount++;
         queue(session, () -> {
             if (session.writer == null) return;
@@ -639,8 +641,10 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
     }
 
     private void appendControl(Session s, String type) {
-        long elapsed = System.currentTimeMillis() - s.startedAt;
-        String line = "{\"t\":" + elapsed + ",\"type\":" + quote(type) + ",\"data\":{}}";
+        long timestamp = System.currentTimeMillis();
+        long elapsed = timestamp - s.startedAt;
+        String line = "{\"t\":" + elapsed + ",\"timestamp_ms\":" + timestamp +
+                ",\"type\":" + quote(type) + ",\"data\":{}}";
         s.eventCount++;
         queue(s, () -> { if (s.writer != null) { s.writer.write(line); s.writer.newLine(); s.writer.flush(); } });
     }
