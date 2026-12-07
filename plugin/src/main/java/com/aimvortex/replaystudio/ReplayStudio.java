@@ -4,7 +4,10 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
 import org.bukkit.Location;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.command.*;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -120,6 +123,10 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         Session session = active.remove(owner);
         if (session == null) return false;
         session.recording = false;
+        if (session.snapshotTask != null) {
+            session.snapshotTask.cancel();
+            session.snapshotTask = null;
+        }
         return queue(session, () -> {
             if (session.writer != null) {
                 session.writer.flush();
@@ -131,25 +138,97 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         });
     }
 
+    /**
+     * Captures only chunks that Paper has already sent to this player.
+     * It never calls World#getChunkAt and therefore never force-loads chunks.
+     * Chunk snapshots are copied on the server thread, then scanned by the
+     * single storage worker because ChunkSnapshot is thread-safe.
+     */
     private void snapshotNearbyBlocks(Player player, Session session) {
-        int horizontal = Math.max(0, Math.min(8, getConfig().getInt("recording.snapshot-horizontal-radius", 8)));
-        int vertical = Math.max(0, Math.min(8, getConfig().getInt("recording.snapshot-vertical-radius", 8)));
-        Location center = player.getLocation();
-        int cx = center.getBlockX(), cy = center.getBlockY(), cz = center.getBlockZ();
-        for (int x = cx - horizontal; x <= cx + horizontal; x++) {
-            for (int y = Math.max(player.getWorld().getMinHeight(), cy - vertical);
-                 y <= Math.min(player.getWorld().getMaxHeight() - 1, cy + vertical); y++) {
-                for (int z = cz - horizontal; z <= cz + horizontal; z++) {
-                    var block = player.getWorld().getBlockAt(x, y, z);
-                    if (block.getType().isAir()) continue;
-                    String data = "{\"world\":" + quote(player.getWorld().getName()) +
-                            ",\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z +
-                            ",\"material\":" + quote(block.getType().name()) +
-                            ",\"block_data\":" + quote(block.getBlockData().getAsString()) + "}";
-                    append(session, "world_snapshot_block", data);
+        int clientDistance = Math.max(2, Math.min(32, player.getClientViewDistance()));
+        int sendDistance = player.getSendViewDistance();
+        if (sendDistance > 0) clientDistance = Math.min(clientDistance, sendDistance);
+
+        int playerChunkX = player.getLocation().getBlockX() >> 4;
+        int playerChunkZ = player.getLocation().getBlockZ() >> 4;
+        List<Chunk> visibleChunks = new ArrayList<>();
+        for (Chunk chunk : player.getSentChunks()) {
+            if (!chunk.getWorld().equals(player.getWorld())) continue;
+            int dx = Math.abs(chunk.getX() - playerChunkX);
+            int dz = Math.abs(chunk.getZ() - playerChunkZ);
+            if (dx > clientDistance || dz > clientDistance) continue;
+            visibleChunks.add(chunk);
+        }
+        visibleChunks.sort(Comparator.comparingLong(chunk -> {
+            long dx = (long) chunk.getX() - playerChunkX;
+            long dz = (long) chunk.getZ() - playerChunkZ;
+            return dx * dx + dz * dz;
+        }));
+
+        session.snapshotChunksTotal = visibleChunks.size();
+        if (visibleChunks.isEmpty()) {
+            getLogger().warning("No already-sent chunks were available for replay snapshot " + session.id +
+                    "; no extra chunks were loaded.");
+            return;
+        }
+
+        final Iterator<Chunk> iterator = visibleChunks.iterator();
+        int chunksPerTick = Math.max(1, Math.min(4,
+                getConfig().getInt("recording.snapshot-chunks-per-tick", 1)));
+        session.snapshotTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            if (!session.recording || !iterator.hasNext()) {
+                if (session.snapshotTask != null) session.snapshotTask.cancel();
+                session.snapshotTask = null;
+                return;
+            }
+            for (int i = 0; i < chunksPerTick && iterator.hasNext(); i++) {
+                Chunk chunk = iterator.next();
+                if (!chunk.getWorld().isChunkLoaded(chunk.getX(), chunk.getZ())) continue;
+
+                ChunkSnapshot snapshot = chunk.getChunkSnapshot();
+                int minY = chunk.getWorld().getMinHeight();
+                int maxY = chunk.getWorld().getMaxHeight();
+                queue(session, () -> writeChunkSnapshot(session, snapshot, minY, maxY));
+            }
+            if (!iterator.hasNext()) {
+                if (session.snapshotTask != null) session.snapshotTask.cancel();
+                session.snapshotTask = null;
+            }
+        }, 1L, 1L);
+    }
+
+    private void writeChunkSnapshot(Session session, ChunkSnapshot snapshot, int minY, int maxY)
+            throws IOException {
+        if (session.writer == null) return;
+        int baseX = snapshot.getX() << 4;
+        int baseZ = snapshot.getZ() << 4;
+        String worldName = snapshot.getWorldName();
+        for (int y = minY; y < maxY; y++) {
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    var blockData = snapshot.getBlockData(x, y, z);
+                    var material = blockData.getMaterial();
+                    if (material.isAir()) continue;
+                    String data = "{\\"world\\":" + quote(worldName) +
+                            ",\\"x\\":" + (baseX + x) + ",\\"y\\":" + y +
+                            ",\\"z\\":" + (baseZ + z) +
+                            ",\\"material\\":" + quote(material.name()) +
+                            ",\\"block_data\\":" + quote(blockData.getAsString()) +
+                            ",\\"chunk_x\\":" + snapshot.getX() +
+                            ",\\"chunk_z\\":" + snapshot.getZ() + "}";
+                    long timestamp = System.currentTimeMillis();
+                    long elapsed = Math.max(0L, timestamp - session.startedAt);
+                    String line = "{\\"t\\":" + elapsed + ",\\"timestamp_ms\\":" + timestamp +
+                            ",\\"type\\":\\"world_snapshot_block\\",\\"data\\":" + data + "}";
+                    session.writer.write(line);
+                    session.writer.newLine();
+                    session.eventCount++;
                 }
             }
         }
+        int flushEvery = Math.max(1, getConfig().getInt("storage.flush-every-events", 20));
+        session.writer.flush();
+        session.snapshotChunksCompleted++;
     }
 
     private void samplePlayers() {
@@ -714,6 +793,9 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         final Set<UUID> trackedEntities = ConcurrentHashMap.newKeySet();
         BufferedWriter writer;
         int entitySampleCounter;
+        volatile BukkitTask snapshotTask;
+        volatile int snapshotChunksTotal;
+        volatile int snapshotChunksCompleted;
         Session(String id, UUID owner, String ownerName, String worldName,
                 double originX, double originY, double originZ, long startedAt, Path directory) {
             this.id = id; this.owner = owner; this.ownerName = ownerName; this.worldName = worldName;
