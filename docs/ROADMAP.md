@@ -11,18 +11,22 @@
 - Optional expiring token-protected ZIP download endpoint, disabled by default and intended to sit behind HTTPS reverse proxy.
 - Fabric 1.21.11 client companion for local-player sidecar samples.
 - Browser ZIP import, playback, local IndexedDB replay library, trim controls and video export pipeline.
-- Procedural entity previews for common humanoids, animals, creepers, spiders, slimes and ghasts, with movement-driven animation approximations.
-- Camera keyframes, smooth spline interpolation, track visibility controls and mobile-friendly editor UI.
+- Independent player/world/entity/camera track offsets and in/out ranges; portable edit-project JSON export/import.
+- Optional authenticated server-hosted replay library API (upload/list/download/delete) with configurable HTTPS-origin allowlist and upload-size cap.
+- Expanded procedural entity rigs and species-specific movement animations for common mobs, including bats, bees, wardens, iron golems, guardians, blazes, ender dragons and phantoms; these are still approximations.
+- Camera keyframes, smooth spline interpolation, track visibility controls, independent track timing/ranges, project import/export and mobile-friendly editor UI.
+- Sign text and basic container item contents recorded from chunk tile entities and rendered as lightweight scene labels.
 - GitHub Actions builds for Paper plugin, Fabric client companion and web editor.
 
 ## Remaining for a high-fidelity release
 1. Exact Minecraft baked entity models, player skins, armor/equipment layers and per-entity animation controllers.
 2. Full deterministic world reconstruction: block entities, inventories/sign text, exact collision/voxel shapes, textures/resource packs, biome and lighting reconstruction, and complete world metadata.
 3. More complete client-side capture for particles, sounds, camera perspective, visual-only effects and accurate animation states.
-4. A remote authenticated upload/cloud library service. The current replay library is browser-local IndexedDB; the optional plugin endpoint only provides expiring replay downloads.
-5. Advanced timeline editing with independently editable clip timing, audio and effects lanes, transitions and keyframe curves.
-6. Automated replay-schema tests, Paper integration tests, long-session load tests, and Android browser export/runtime tests.
-7. GitHub Pages activation by the repository owner (Settings → Pages → Build and deployment → GitHub Actions). The Actions token in this repository cannot enable Pages itself.
+4. The remote library API is implemented as optional server-hosted storage, but it still needs server configuration, an HTTPS reverse proxy and owner-supplied hosting; it is not an external managed cloud provider.
+5. Timeline timing/trim editing is implemented; dedicated audio/effects lanes, transitions and keyframe curves remain future work.
+6. Exact vanilla entity model/skin/equipment rendering, full deterministic world reconstruction (textures, block-state voxel geometry, biome/lighting, redstone and all block-entity behavior), and complete client-side particle/sound capture remain unfinished.
+7. Automated replay-schema tests, Paper integration tests, long-session load tests, and Android browser export/runtime tests remain necessary.
+8. GitHub Pages activation by the repository owner (Settings → Pages → Build and deployment → GitHub Actions). The Actions token in this repository cannot enable Pages itself.
 
 ## Accuracy and performance notes
 - Chunk snapshots are limited to chunks already sent to the recording player and are processed incrementally. Chunks never sent to that player cannot be reconstructed.
