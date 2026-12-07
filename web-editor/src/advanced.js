@@ -37,7 +37,7 @@ function cloudConfig(){return {endpoint:$('cloud-endpoint').value.trim().replace
 function cloudHeaders(token){return token?{Authorization:'Bearer '+token}:{};}
 async function cloudRequest(path,options={}){
   const {endpoint,token}=cloudConfig();if(!endpoint||!/^https:\/\//i.test(endpoint))throw new Error('Enter a valid HTTPS API base URL.');
-  return fetch(endpoint+path,{...options,headers:{...cloudHeaders(token),...(options.headers||{})}});
+  const apiPath=path.replace(/^\\/replays/,'/api/replays');return fetch(endpoint+apiPath,{...options,headers:{...cloudHeaders(token),...(options.headers||{})}});
 }
 async function refreshCloud(){
   const host=$('cloud-library'),status=$('cloud-status');host.replaceChildren();status.textContent='Connecting…';
@@ -50,8 +50,8 @@ async function refreshCloud(){
 }
 async function uploadCloud(){
   const status=$('cloud-status');if(!currentReplayFile){status.textContent='Import a replay ZIP first.';return;}
-  const form=new FormData();form.append('file',currentReplayFile,currentReplayFile.name);status.textContent='Uploading replay…';$('cloud-upload').disabled=true;
-  try{const response=await cloudRequest('/replays',{method:'POST',body:form});if(!response.ok)throw new Error('Upload failed ('+response.status+').');const result=await response.json().catch(()=>({}));status.textContent='Uploaded: '+String(result.name||result.id||currentReplayFile.name);await refreshCloud();}
+  status.textContent='Uploading replay…';$('cloud-upload').disabled=true;
+  try{const response=await cloudRequest('/replays',{method:'POST',body:currentReplayFile,headers:{'Content-Type':'application/zip','X-Replay-Filename':currentReplayFile.name}});if(!response.ok)throw new Error('Upload failed ('+response.status+').');const result=await response.json().catch(()=>({}));status.textContent='Uploaded: '+String(result.name||result.id||currentReplayFile.name);await refreshCloud();}
   catch(error){status.textContent='Cloud upload error: '+error.message;}finally{$('cloud-upload').disabled=!currentReplayFile;}
 }
 function exportProject(){const data=window.ReplayStudioBridge?.exportProject?.();if(!data)return;const blob=new Blob([data],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ReplayStudio-Edit-Project.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);}
