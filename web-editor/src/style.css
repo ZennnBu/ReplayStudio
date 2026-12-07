@@ -11,3 +11,15 @@
 .keyframe-actions{display:flex;gap:5px}
 .keyframe-actions button{padding:5px 7px;font-size:9px}
 @media(max-width:560px){.track-list{grid-template-columns:1fr 1fr}}
+
+.track-editor{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.track-edit-row{display:grid;grid-template-columns:76px repeat(3,minmax(0,1fr));gap:5px;align-items:center;background:#171e2c;padding:7px;border-radius:8px}
+.track-edit-row strong{font-size:10px;color:#cbd4e6}
+.track-edit-row label{font-size:8px;color:#8794ad;display:flex;flex-direction:column;gap:3px}
+.track-edit-row input{width:100%;min-width:0;background:#0d1320;border:1px solid #30394e;border-radius:5px;color:#e7ebf5;padding:6px;font-size:9px}
+.project-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.project-actions .button{font-size:9px;padding:8px}
+.cloud-tools{border-top:1px solid #293146;padding-top:12px;margin-top:12px}
+.cloud-input{width:100%;background:#0d1320;border:1px solid #30394e;border-radius:7px;color:#e7ebf5;padding:9px;font-size:10px}
+.cloud-tools .range-label{margin:8px 0 5px}
+@media(max-width:560px){.track-edit-row{grid-template-columns:64px repeat(3,minmax(0,1fr));gap:4px}.track-edit-row input{padding:5px 3px;font-size:8px}}
