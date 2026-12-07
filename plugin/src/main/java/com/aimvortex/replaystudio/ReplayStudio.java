@@ -11,6 +11,15 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -133,7 +142,8 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                     if (block.getType().isAir()) continue;
                     String data = "{\"world\":" + quote(player.getWorld().getName()) +
                             ",\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z +
-                            ",\"material\":" + quote(block.getType().name()) + "}";
+                            ",\"material\":" + quote(block.getType().name()) +
+                            ",\"block_data\":" + quote(block.getBlockData().getAsString()) + "}";
                     append(session, "world_snapshot_block", data);
                 }
             }
@@ -157,6 +167,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 continue;
             }
             record(player, "player_sample", playerSample(player));
+            record(player, "inventory_sample", inventorySnapshot(player));
             sampleNearbyEntities(session, player);
         }
     }
@@ -173,7 +184,11 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                     ",\"world\":" + quote(at.getWorld().getName()) +
                     ",\"x\":" + at.getX() + ",\"y\":" + at.getY() + ",\"z\":" + at.getZ() +
                     ",\"yaw\":" + at.getYaw() + ",\"pitch\":" + at.getPitch() +
-                    ",\"name\":" + quote(entity.getCustomName()) + "}";
+                    ",\"name\":" + quote(entity.getCustomName()) +
+                    ",\"vx\":" + entity.getVelocity().getX() + ",\"vy\":" + entity.getVelocity().getY() +
+                    ",\"vz\":" + entity.getVelocity().getZ() +
+                    ",\"living\":" + (entity instanceof org.bukkit.entity.LivingEntity) +
+                    ",\"health\":" + (entity instanceof org.bukkit.entity.LivingEntity living ? living.getHealth() : -1) + "}";
             if (session.trackedEntities.add(id)) append(session, "entity_spawn", data);
             append(session, "entity_sample", data);
         }
@@ -314,6 +329,77 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         Player owner = a instanceof Player p ? p : v instanceof Player p ? p : null;
         if (owner != null) record(owner, "entity_damage", "{\"damager\":" + quote(a.getType().name()) +
                 ",\"victim\":" + quote(v.getType().name()) + ",\"damage\":" + e.getFinalDamage() + "}");
+    }
+
+    private String inventorySnapshot(Player player) {
+        StringBuilder json = new StringBuilder("{\"items\":[");
+        var contents = player.getInventory().getContents();
+        boolean first = true;
+        for (int slot = 0; slot < contents.length; slot++) {
+            var item = contents[slot];
+            if (item == null || item.getType().isAir()) continue;
+            if (!first) json.append(',');
+            first = false;
+            json.append("{\"slot\":").append(slot)
+                    .append(",\"material\":").append(quote(item.getType().name()))
+                    .append(",\"amount\":").append(item.getAmount()).append('}');
+        }
+        return json.append("]}").toString();
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent e) {
+        if (e.getWhoClicked() instanceof Player player && e.getClickedInventory() != null)
+            record(player, "inventory_change", inventorySnapshot(player));
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onInventoryDrag(InventoryDragEvent e) {
+        if (e.getWhoClicked() instanceof Player player)
+            record(player, "inventory_change", inventorySnapshot(player));
+    }
+
+    @EventHandler
+    public void onHeldSlot(PlayerItemHeldEvent e) {
+        record(e.getPlayer(), "held_slot_change", "{\"from\":" + e.getPreviousSlot() + ",\"to\":" + e.getNewSlot() + "}");
+    }
+
+    @EventHandler
+    public void onSwapHands(PlayerSwapHandItemsEvent e) {
+        record(e.getPlayer(), "hand_swap", "{\"main\":" + quote(e.getMainHandItem().getType().name()) +
+                ",\"offhand\":" + quote(e.getOffHandItem().getType().name()) + "}");
+    }
+
+    @EventHandler
+    public void onItemConsume(PlayerItemConsumeEvent e) {
+        record(e.getPlayer(), "item_consume", "{\"item\":" + quote(e.getItem().getType().name()) + "}");
+    }
+
+    @EventHandler
+    public void onDrop(PlayerDropItemEvent e) {
+        var item = e.getItemDrop().getItemStack();
+        record(e.getPlayer(), "item_drop", "{\"item\":" + quote(item.getType().name()) + ",\"amount\":" + item.getAmount() + "}");
+    }
+
+    @EventHandler
+    public void onPickup(EntityPickupItemEvent e) {
+        if (e.getEntity() instanceof Player player) {
+            var item = e.getItem().getItemStack();
+            record(player, "item_pickup", "{\"item\":" + quote(item.getType().name()) + ",\"amount\":" + item.getAmount() + "}");
+        }
+    }
+
+    @EventHandler
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getItem() != null && !e.getItem().getType().isAir())
+            record(e.getPlayer(), "item_use", "{\"action\":" + quote(e.getAction().name()) +
+                    ",\"item\":" + quote(e.getItem().getType().name()) + "}");
+    }
+
+    @EventHandler
+    public void onInteractEntity(PlayerInteractEntityEvent e) {
+        record(e.getPlayer(), "entity_interact", "{\"entity\":" + quote(e.getRightClicked().getType().name()) +
+                ",\"uuid\":" + quote(e.getRightClicked().getUniqueId().toString()) + "}");
     }
 
     @EventHandler
