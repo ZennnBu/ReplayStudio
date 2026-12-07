@@ -21,3 +21,13 @@ download:
 editor:
   # Example: https://zennnbu.github.io/ReplayStudio/
   base-url: ''
+
+# Optional authenticated server-hosted replay library.
+# Enable this behind an HTTPS reverse proxy before exposing it publicly.
+cloud:
+  enabled: false
+  # If blank when enabled, ReplayStudio generates and saves a strong token.
+  api-token: ''
+  max-upload-mb: 256
+  allowed-origins:
+    - 'https://zennnbu.github.io'
