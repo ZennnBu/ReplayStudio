@@ -56,11 +56,14 @@ function updateTime(){
 function clearBlocks(){for(const m of blockMeshes.values()){scene.remove(m);}blockMeshes.clear();blockCursor=0;lastBlockTime=-1;}
 function interpolate(t){
   if(!samples.length)return null;
-  let lo=samples[0],hi=samples[samples.length-1];
-  for(let i=0;i<samples.length;i++){if(samples[i].t<=t)lo=samples[i];if(samples[i].t>=t){hi=samples[i];break;}}
+  let left=0,right=samples.length-1;
+  while(left<right){const mid=(left+right)>>1;if(samples[mid].t<t)left=mid+1;else right=mid;}
+  const hi=samples[left],lo=samples[Math.max(0,left-1)];
   if(!lo.data||!hi.data)return lo.data;
   const a=lo.data,b=hi.data,span=Math.max(1,hi.t-lo.t),f=Math.max(0,Math.min(1,(t-lo.t)/span));
-  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,yaw:(a.yaw||0)+((b.yaw||0)-(a.yaw||0))*f};
+  const yawA=Number(a.yaw)||0,yawB=Number(b.yaw)||0;
+  const yawDelta=THREE.MathUtils.euclideanModulo(yawB-yawA+180,360)-180;
+  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,yaw:yawA+yawDelta*f};
 }
 function rebuildBlocks(t){
   if(t<lastBlockTime){clearBlocks();}
@@ -102,7 +105,7 @@ function renderEntities(t){
       const f=THREE.MathUtils.clamp((t-state.time)/(future.t-state.time),0,1);
       x+=(Number(future.data.x)-x)*f;y+=(Number(future.data.y)-y)*f;z+=(Number(future.data.z)-z)*f;
       const targetYaw=Number(future.data.yaw)||0;
-      yaw+=THREE.MathUtils.euclideanModulo(targetYaw-yaw+180,360)-180;
+      yaw+=(THREE.MathUtils.euclideanModulo(targetYaw-yaw+180,360)-180)*f;
     }
     let mesh=entityMeshes.get(id);
     if(!mesh){
@@ -121,6 +124,10 @@ function renderAt(t){
 function parseReplay(manifestText,eventsText){
   const manifest=JSON.parse(manifestText);
   const events=eventsText.split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line)).sort((a,b)=>a.t-b.t);
+  const ox=Number.isFinite(Number(manifest.origin_x))?Number(manifest.origin_x):0;
+  const oy=Number.isFinite(Number(manifest.origin_y))?Number(manifest.origin_y):0;
+  const oz=Number.isFinite(Number(manifest.origin_z))?Number(manifest.origin_z):0;
+  for(const event of events){const d=event.data;if(d&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number.isFinite(d.z)){d.x-=ox;d.y-=oy;d.z-=oz;}}
   replay={manifest,events};duration=Math.max(Number(manifest.duration_ms)||0,...events.map(e=>Number(e.t)||0));
   samples=events.filter(e=>e.type==='player_sample'&&e.data&&Number.isFinite(e.data.x));
   blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break'||e.type==='world_snapshot_block').sort((a,b)=>a.t-b.t);
@@ -180,7 +187,7 @@ async function exportVideo(){
     if(!mimeType)throw new Error('This browser does not support canvas video recording.');
     const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:Math.min(width*height*5,12000000)});
     const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-    const finished=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:'video/webm'}));recorder.onerror=reject;});
+    const finished=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mimeType}));recorder.onerror=reject;});
     recorder.start(250);
     const started=performance.now();
     await new Promise(resolve=>{
@@ -191,7 +198,7 @@ async function exportVideo(){
       };requestAnimationFrame(step);
     });
     recorder.stop();const captured=await finished;stream.getTracks().forEach(t=>t.stop());
-    if(mimeType.includes('mp4')){
+    if(mimeType.startsWith('video/mp4')){
       downloadBlob(captured,'ReplayStudio-Highlight.mp4');ui.progressBar.style.width='100%';ui.exportMessage.textContent='MP4 exported successfully. Your video is saved to your device.';
     }else{
       ui.exportMessage.textContent='Converting rendered video to MP4… this may take a while on mobile.';
