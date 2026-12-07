@@ -159,6 +159,57 @@ function makeEntityModel(typeName){
     part('body',new THREE.BoxGeometry(1.15,1.15,1.15),0,1.05,0);
     const tentacles=[];for(let i=0;i<9;i++)tentacles.push(part('tentacle',new THREE.BoxGeometry(.12,.55,.12),((i%3)-1)*.32,.28,(Math.floor(i/3)-1)*.32));
     group.userData.limbs=tentacles;group.userData.animationKind='tentacles';
+  }else if(type.includes('bat')){
+    part('body',new THREE.BoxGeometry(.28,.42,.24),0,.72,0,dark);
+    part('head',new THREE.BoxGeometry(.3,.24,.28),0,.96,-.02,dark);
+    part('earL',new THREE.BoxGeometry(.08,.2,.08),-.1,1.15,0,dark);part('earR',new THREE.BoxGeometry(.08,.2,.08),.1,1.15,0,dark);
+    const wings=[part('wingL',new THREE.BoxGeometry(.55,.04,.34),-.32,.78,0,dark),part('wingR',new THREE.BoxGeometry(.55,.04,.34),.32,.78,0,dark)];
+    wings[0].userData.side=-1;wings[1].userData.side=1;group.userData.wings=wings;group.userData.animationKind='wings';
+  }else if(type.includes('bee')){
+    part('body',new THREE.BoxGeometry(.62,.48,.72),0,.78,0,new THREE.MeshStandardMaterial({color:0xf0bd35,roughness:.72}));
+    for(let i=0;i<2;i++)part('stripe',new THREE.BoxGeometry(.64,.12,.13),0,.8,-.2+i*.34,dark);
+    part('head',new THREE.BoxGeometry(.34,.32,.3),0,.88,-.48,dark);
+    const wingMat=new THREE.MeshStandardMaterial({color:0xd9f3ff,transparent:true,opacity:.65,side:THREE.DoubleSide});
+    const wings=[part('wingL',new THREE.BoxGeometry(.36,.035,.48),-.2,1.08,0,wingMat),part('wingR',new THREE.BoxGeometry(.36,.035,.48),.2,1.08,0,wingMat)];
+    wings[0].userData.side=-1;wings[1].userData.side=1;group.userData.wings=wings;group.userData.animationKind='wings';
+  }else if(type.includes('warden')){
+    part('body',new THREE.BoxGeometry(.95,1.15,.58),0,1.12,0,new THREE.MeshStandardMaterial({color:0x253f48,roughness:.9}));
+    part('chest',new THREE.BoxGeometry(.7,.55,.16),0,1.12,-.36,new THREE.MeshStandardMaterial({color:0x48c5a6,emissive:0x123d35}));
+    part('head',new THREE.BoxGeometry(.8,.55,.58),0,2.02,0,new THREE.MeshStandardMaterial({color:0x294c55}));
+    part('hornL',new THREE.BoxGeometry(.16,.75,.16),-.48,2.48,.04,dark).rotation.z=-.35;
+    part('hornR',new THREE.BoxGeometry(.16,.75,.16),.48,2.48,.04,dark).rotation.z=.35;
+    const tendrils=[part('tendrilL',new THREE.BoxGeometry(.18,.7,.18),-.56,1.15,-.05,accent),part('tendrilR',new THREE.BoxGeometry(.18,.7,.18),.56,1.15,-.05,accent)];
+    group.userData.limbs=tendrils;group.userData.animationKind='warden';
+  }else if(type.includes('iron_golem')){
+    part('body',new THREE.BoxGeometry(.9,1.05,.55),0,1.35,0,new THREE.MeshStandardMaterial({color:0xb8b5a5}));
+    part('head',new THREE.BoxGeometry(.62,.55,.55),0,2.18,0,new THREE.MeshStandardMaterial({color:0xc8c3b4}));
+    part('nose',new THREE.BoxGeometry(.13,.3,.18),0,2.08,-.34,new THREE.MeshStandardMaterial({color:0x8d7568}));
+    const arms=[part('armL',new THREE.BoxGeometry(.28,1.05,.32),-.68,1.35,0),part('armR',new THREE.BoxGeometry(.28,1.05,.32),.68,1.35,0)];
+    const legs=[part('legL',new THREE.BoxGeometry(.3,.72,.34),-.24,.36,0),part('legR',new THREE.BoxGeometry(.3,.72,.34),.24,.36,0)];
+    group.userData.limbs=[...arms,...legs];
+  }else if(type.includes('guardian')){
+    part('body',new THREE.SphereGeometry(.58,8,6),0,.95,0,new THREE.MeshStandardMaterial({color:0x9aa9a0}));
+    part('eye',new THREE.SphereGeometry(.14,8,6),0,1.02,-.55,new THREE.MeshStandardMaterial({color:0xf06a36,emissive:0x5b1607}));
+    const spikes=[];for(let i=0;i<12;i++){const a=i*Math.PI/6;const spike=part('spike',new THREE.ConeGeometry(.09,.42,4),Math.cos(a)*.48,.95+Math.sin(a)*.38,Math.sin(a)*.48,accent);spike.rotation.z=Math.cos(a)*.9;spike.rotation.x=Math.sin(a)*.9;spikes.push(spike);}
+    const tail=[part('tail1',new THREE.BoxGeometry(.18,.18,.42),0,.88,.72),part('tail2',new THREE.BoxGeometry(.14,.14,.38),0,.88,1.08)];
+    group.userData.limbs=tail;group.userData.animationKind='guardian';
+  }else if(type.includes('blaze')){
+    part('core',new THREE.BoxGeometry(.5,.5,.5),0,1,0,new THREE.MeshStandardMaterial({color:0xf0a52b,emissive:0x8a3308}));
+    const rods=[];for(let i=0;i<12;i++){const a=i*Math.PI/6;const rod=part('rod',new THREE.BoxGeometry(.12,.52,.12),Math.cos(a)*.55,1+Math.sin(i*1.7)*.55,Math.sin(a)*.55,new THREE.MeshStandardMaterial({color:0xf6d06a,emissive:0x7a3d08}));rod.userData.angle=a;rods.push(rod);}
+    group.userData.rods=rods;group.userData.animationKind='blaze';
+  }else if(type.includes('ender_dragon')){
+    part('body',new THREE.BoxGeometry(.9,.75,1.35),0,1.5,0,new THREE.MeshStandardMaterial({color:0x25202f}));
+    part('head',new THREE.BoxGeometry(.58,.55,.68),0,1.68,-1.05,new THREE.MeshStandardMaterial({color:0x30283b}));
+    part('jaw',new THREE.BoxGeometry(.48,.16,.5),0,1.38,-1.28,dark);
+    const neck=[];for(let i=0;i<3;i++)neck.push(part('neck',new THREE.BoxGeometry(.48,.48,.52),0,1.55,-.65-i*.38,dark));
+    const wings=[part('wingL',new THREE.BoxGeometry(1.65,.06,1.2),-.95,1.72,.1,accent),part('wingR',new THREE.BoxGeometry(1.65,.06,1.2),.95,1.72,.1,accent)];
+    wings[0].userData.side=-1;wings[1].userData.side=1;group.userData.wings=wings;group.userData.limbs=neck;group.userData.animationKind='dragon';
+    const tail=[];for(let i=0;i<4;i++)tail.push(part('tail',new THREE.BoxGeometry(.34,.34,.52),0,1.42,1+i*.42,dark));group.userData.tail=tail;
+  }else if(type.includes('phantom')){
+    part('body',new THREE.BoxGeometry(.42,.34,.9),0,.82,0,new THREE.MeshStandardMaterial({color:0x687c9a}));
+    part('head',new THREE.BoxGeometry(.38,.3,.36),0,.88,-.48,new THREE.MeshStandardMaterial({color:0x758da9}));
+    const wings=[part('wingL',new THREE.BoxGeometry(.95,.05,.6),-.58,.88,.05,accent),part('wingR',new THREE.BoxGeometry(.95,.05,.6),.58,.88,.05,accent)];
+    wings[0].userData.side=-1;wings[1].userData.side=1;group.userData.wings=wings;group.userData.animationKind='wings';
   }else if(humanoid){
     const scale=type.includes('enderman')?1.45:1;
     const body=part('body',new THREE.BoxGeometry(.48,.72,.28),0,1.05*scale,0);
@@ -219,6 +270,15 @@ function renderEntities(t){
       else limb.rotation.x=swing*(index%2===0?1:-1);
     });
     if(mesh.userData.animationKind==='slime'){const pulse=1+Math.sin(t/170)*.07;mesh.scale.set(1/pulse,pulse,1/pulse);}
+    if(mesh.userData.animationKind==='wings'||mesh.userData.animationKind==='dragon'){
+      (mesh.userData.wings||[]).forEach(wing=>{wing.rotation.z=(wing.userData.side||1)*(.15+Math.sin(t/75)*.55);});
+    }
+    if(mesh.userData.animationKind==='warden')limbs.forEach((limb,index)=>{limb.rotation.z=Math.sin(t/260+index)*.22;});
+    if(mesh.userData.animationKind==='guardian')limbs.forEach((limb,index)=>{limb.rotation.y=Math.sin(t/180+index)*.18;});
+    if(mesh.userData.animationKind==='blaze'){
+      (mesh.userData.rods||[]).forEach(rod=>{const a=rod.userData.angle+t/850;rod.position.x=Math.cos(a)*.55;rod.position.z=Math.sin(a)*.55;rod.position.y=1+Math.sin(t/220+a)*.55;});
+    }
+    if(mesh.userData.animationKind==='dragon')(mesh.userData.tail||[]).forEach((part,index)=>{part.rotation.y=Math.sin(t/230-index*.45)*.18;});
   }
 }
 const trackSettings={player:{offset:0,start:0,end:Infinity},blocks:{offset:0,start:0,end:Infinity},entities:{offset:0,start:0,end:Infinity},camera:{offset:0,start:0,end:Infinity}};
