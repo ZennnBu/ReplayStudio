@@ -19,7 +19,7 @@ const ui = {
 
 let scene, camera, renderer, controls, player, playerHead, grid, replay=null, samples=[], blockEvents=[];
 let duration=0, current=0, playing=false, lastFrame=0, trimStart=0, trimEnd=0, cameraKeys=[];
-let blockMeshes=new Map(), ffmpeg=null, ffmpegLoading=null;
+let blockMeshes=new Map(), blockCursor=0, lastBlockTime=-1, ffmpeg=null, ffmpegLoading=null;
 
 function initScene(){
   scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b101c); scene.fog=new THREE.Fog(0x0b101c,45,180);
@@ -53,7 +53,7 @@ function updateTime(){
   ui.time.textContent=fmt(current)+' / '+fmt(duration);
   ui.timeline.value=duration?Math.round(current/duration*1000):0;
 }
-function clearBlocks(){for(const m of blockMeshes.values()){scene.remove(m);}blockMeshes.clear();}
+function clearBlocks(){for(const m of blockMeshes.values()){scene.remove(m);}blockMeshes.clear();blockCursor=0;lastBlockTime=-1;}
 function interpolate(t){
   if(!samples.length)return null;
   let lo=samples[0],hi=samples[samples.length-1];
@@ -63,16 +63,16 @@ function interpolate(t){
   return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,yaw:(a.yaw||0)+((b.yaw||0)-(a.yaw||0))*f};
 }
 function rebuildBlocks(t){
-  clearBlocks();
-  for(const ev of blockEvents){
-    if(ev.t>t)break;
-    const d=ev.data||{},key=[d.world,d.x,d.y,d.z].join(':');
+  if(t<lastBlockTime){clearBlocks();}
+  while(blockCursor<blockEvents.length&&blockEvents[blockCursor].t<=t){
+    const ev=blockEvents[blockCursor++],d=ev.data||{},key=[d.world,d.x,d.y,d.z].join(':');
     if(ev.type==='block_break'){const old=blockMeshes.get(key);if(old){scene.remove(old);blockMeshes.delete(key);}continue;}
     if(ev.type==='block_place'&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number.isFinite(d.z)){
       const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:materialColor(d.material),roughness:.9}));
       mesh.position.set(d.x,d.y+.5,d.z);scene.add(mesh);blockMeshes.set(key,mesh);
     }
   }
+  lastBlockTime=t;
 }
 function materialColor(name=''){
   const n=String(name).toLowerCase();if(n.includes('diamond'))return 0x48d8e8;if(n.includes('gold'))return 0xf4c542;if(n.includes('iron'))return 0xb9c1cc;if(n.includes('wood')||n.includes('plank'))return 0x9b7048;if(n.includes('stone')||n.includes('cobble'))return 0x818995;if(n.includes('dirt')||n.includes('grass'))return 0x63864b;return 0x9c83dc;
@@ -116,11 +116,6 @@ async function importFile(file){
       const eventsFile=Object.values(zip.files).find(f=>!f.dir&&f.name.endsWith('events.ndjson'));
       if(!manifestFile||!eventsFile)throw new Error('ZIP must contain manifest.json and events.ndjson.');
       [manifestText,eventsText]=await Promise.all([manifestFile.async('text'),eventsFile.async('text')]);
-    }else if(file.name.endsWith('.json')){
-      manifestText=await file.text();
-      const eventFile=prompt('Select or paste the events.ndjson content in a separate file, then import it.');
-      if(!eventFile)throw new Error('Import the events.ndjson file after the manifest. ZIP import is recommended.');
-      throw new Error('Please package manifest.json and events.ndjson into one ZIP file for import.');
     }else throw new Error('Import a replay ZIP containing manifest.json and events.ndjson.');
     parseReplay(manifestText,eventsText);
   }catch(err){alert('Could not open replay: '+err.message);}
@@ -151,7 +146,9 @@ async function exportVideo(){
     renderer.setPixelRatio(1);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
     current=trimStart;renderAt(current);
     const stream=renderer.domElement.captureStream(30);
-    const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9',videoBitsPerSecond:Math.min(width*height*5,12000000)});
+    const mimeType=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type));
+    if(!mimeType)throw new Error('This browser does not support canvas video recording.');
+    const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:Math.min(width*height*5,12000000)});
     const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
     const finished=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:'video/webm'}));recorder.onerror=reject;});
     recorder.start(250);
@@ -163,14 +160,18 @@ async function exportVideo(){
         if(elapsed<seconds)requestAnimationFrame(step);else resolve();
       };requestAnimationFrame(step);
     });
-    recorder.stop();const webm=await finished;stream.getTracks().forEach(t=>t.stop());
-    ui.exportMessage.textContent='Converting rendered video to MP4… this may take a while on mobile.';
-    const engine=await loadFFmpeg();await engine.writeFile('replay.webm',await fetchFile(webm));
-    const code=await engine.exec(['-i','replay.webm','-an','-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','replay.mp4']);
-    if(code!==0)throw new Error('MP4 encoder failed. The browser recording is available as WebM instead.');
-    const data=await engine.readFile('replay.mp4');downloadBlob(new Blob([data.buffer],{type:'video/mp4'}),'ReplayStudio-Highlight.mp4');
-    ui.progressBar.style.width='100%';ui.exportMessage.textContent='MP4 exported successfully. Your video is saved to your device.';
-    await engine.deleteFile('replay.webm');await engine.deleteFile('replay.mp4');
+    recorder.stop();const captured=await finished;stream.getTracks().forEach(t=>t.stop());
+    if(mimeType.includes('mp4')){
+      downloadBlob(captured,'ReplayStudio-Highlight.mp4');ui.progressBar.style.width='100%';ui.exportMessage.textContent='MP4 exported successfully. Your video is saved to your device.';
+    }else{
+      ui.exportMessage.textContent='Converting rendered video to MP4… this may take a while on mobile.';
+      const engine=await loadFFmpeg();await engine.writeFile('replay.webm',await fetchFile(captured));
+      const code=await engine.exec(['-i','replay.webm','-an','-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-movflags','+faststart','replay.mp4']);
+      if(code!==0)throw new Error('MP4 encoder failed.');
+      const data=await engine.readFile('replay.mp4');downloadBlob(new Blob([data],{type:'video/mp4'}),'ReplayStudio-Highlight.mp4');
+      ui.progressBar.style.width='100%';ui.exportMessage.textContent='MP4 exported successfully. Your video is saved to your device.';
+      await engine.deleteFile('replay.webm');await engine.deleteFile('replay.mp4');
+    }
   }catch(err){
     ui.exportMessage.textContent='MP4 export failed: '+err.message;
   }finally{

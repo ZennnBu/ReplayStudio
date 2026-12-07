@@ -1,5 +1,8 @@
 package com.aimvortex.replaystudio;
 
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.*;
@@ -15,16 +18,24 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.security.SecureRandom;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public final class ReplayStudio extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
     private final Map<UUID, Session> active = new ConcurrentHashMap<>();
     private ThreadPoolExecutor storageWorker;
     private Path replayRoot;
+    private HttpServer downloadServer;
+    private ExecutorService downloadExecutor;
+    private final Map<String, Share> shares = new ConcurrentHashMap<>();
+    private final SecureRandom secureRandom = new SecureRandom();
 
     @Override
     public void onEnable() {
@@ -41,6 +52,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         getServer().getPluginManager().registerEvents(this, this);
         bind("replay");
         bind("replaystudio");
+        startDownloadServer();
         long interval = Math.max(1L, getConfig().getLong("recording.sample-interval-ticks", 2L));
         Bukkit.getScheduler().runTaskTimer(this, this::samplePlayers, interval, interval);
         getLogger().info("ReplayStudio 0.1.0 enabled.");
@@ -56,6 +68,9 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
 
     @Override
     public void onDisable() {
+        if (downloadServer != null) downloadServer.stop(0);
+        if (downloadExecutor != null) downloadExecutor.shutdownNow();
+        shares.clear();
         for (UUID id : List.copyOf(active.keySet())) stopRecording(id);
         if (storageWorker != null) {
             storageWorker.shutdown();
@@ -119,7 +134,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 stopRecording(session.owner);
                 continue;
             }
-            record(player, "player_sample", position(player.getLocation()));
+            record(player, "player_sample", playerSample(player));
         }
     }
 
@@ -182,6 +197,16 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         }
     }
 
+    private static String playerSample(Player player) {
+        Location l = player.getLocation();
+        return "{\"world\":" + quote(l.getWorld().getName()) + ",\"x\":" + l.getX() +
+                ",\"y\":" + l.getY() + ",\"z\":" + l.getZ() +
+                ",\"yaw\":" + l.getYaw() + ",\"pitch\":" + l.getPitch() +
+                ",\"health\":" + player.getHealth() + ",\"food\":" + player.getFoodLevel() +
+                ",\"sprinting\":" + player.isSprinting() + ",\"sneaking\":" + player.isSneaking() +
+                ",\"on_ground\":" + player.isOnGround() + ",\"held_item\":" + quote(player.getInventory().getItemInMainHand().getType().name()) + "}";
+    }
+
     private static String position(Location l) {
         return "{\"world\":" + quote(l.getWorld().getName()) + ",\"x\":" + l.getX() +
                 ",\"y\":" + l.getY() + ",\"z\":" + l.getZ() +
@@ -239,6 +264,107 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         stopRecording(e.getPlayer().getUniqueId());
     }
 
+    private void startDownloadServer() {
+        if (!getConfig().getBoolean("download.enabled", false)) return;
+        try {
+            String bindAddress = getConfig().getString("download.bind-address", "0.0.0.0");
+            int port = Math.max(1024, Math.min(65535, getConfig().getInt("download.port", 8765)));
+            downloadServer = HttpServer.create(new InetSocketAddress(bindAddress, port), 0);
+            downloadServer.createContext("/replay/", this::handleDownload);
+            downloadExecutor = Executors.newFixedThreadPool(2, task -> {
+                Thread thread = new Thread(task, "ReplayStudio-Download");
+                thread.setDaemon(true);
+                return thread;
+            });
+            downloadServer.setExecutor(downloadExecutor);
+            downloadServer.start();
+            getLogger().info("Replay download endpoint listening on " + bindAddress + ":" + port);
+        } catch (IOException exception) {
+            getLogger().severe("Could not start replay download endpoint: " + exception.getMessage());
+        }
+    }
+
+    private void handleDownload(HttpExchange exchange) throws IOException {
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "GET");
+            sendHttpText(exchange, 405, "Method not allowed");
+            return;
+        }
+        String path = exchange.getRequestURI().getPath();
+        String token = path.substring("/replay/".length());
+        if (!token.matches("[A-Za-z0-9_-]{32,64}")) {
+            sendHttpText(exchange, 404, "Not found");
+            return;
+        }
+        Share share = shares.get(token);
+        if (share == null || share.expiresAt < System.currentTimeMillis()) {
+            shares.remove(token);
+            sendHttpText(exchange, 404, "This replay link is invalid or expired.");
+            return;
+        }
+        Path manifest = share.directory.resolve("manifest.json");
+        Path events = share.directory.resolve("events.ndjson");
+        if (!Files.isRegularFile(manifest) || !Files.isRegularFile(events)) {
+            sendHttpText(exchange, 404, "Replay files are unavailable.");
+            return;
+        }
+        exchange.getResponseHeaders().set("Content-Type", "application/zip");
+        exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"ReplayStudio-" + share.id + ".zip\"");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store, max-age=0");
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.sendResponseHeaders(200, 0);
+        try (ZipOutputStream zip = new ZipOutputStream(exchange.getResponseBody())) {
+            addZipEntry(zip, manifest, "manifest.json");
+            addZipEntry(zip, events, "events.ndjson");
+            Path displayName = share.directory.resolve("display_name.txt");
+            if (Files.isRegularFile(displayName)) addZipEntry(zip, displayName, "display_name.txt");
+        } catch (IOException exception) {
+            getLogger().warning("Replay download interrupted: " + exception.getMessage());
+        } finally {
+            exchange.close();
+        }
+    }
+
+    private static void addZipEntry(ZipOutputStream zip, Path source, String entryName) throws IOException {
+        zip.putNextEntry(new ZipEntry(entryName));
+        Files.copy(source, zip);
+        zip.closeEntry();
+    }
+
+    private static void sendHttpText(HttpExchange exchange, int status, String message) throws IOException {
+        byte[] body = message.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(status, body.length);
+        try (var output = exchange.getResponseBody()) { output.write(body); }
+        finally { exchange.close(); }
+    }
+
+    private void shareReplay(Player player, String id) {
+        if (downloadServer == null) {
+            player.sendMessage(prefix() + "§cReplay downloads are disabled or the download endpoint failed to start.");
+            return;
+        }
+        Path folder = safeReplay(player.getUniqueId(), id);
+        if (!Files.isRegularFile(folder.resolve("manifest.json")) || !Files.isRegularFile(folder.resolve("events.ndjson"))) {
+            player.sendMessage(prefix() + "§cReplay not found or not fully saved.");
+            return;
+        }
+        byte[] bytes = new byte[24];
+        secureRandom.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        long expiry = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(1);
+        shares.put(token, new Share(id, folder, expiry));
+        String base = getConfig().getString("download.public-base-url", "").trim().replaceAll("/+$", "");
+        if (base.isBlank()) {
+            player.sendMessage(prefix() + "§eAdmin must configure download.public-base-url with an HTTPS address.");
+            player.sendMessage("§7Share token: §f" + token + " §7| Expires in 1 hour");
+            return;
+        }
+        player.sendMessage(prefix() + "§aReplay download link (expires in 1 hour):");
+        player.sendMessage("§b" + base + "/replay/" + token);
+    }
+
     private List<String> list(UUID owner) {
         Path folder = replayRoot.resolve(owner.toString());
         if (!Files.isDirectory(folder)) return List.of();
@@ -258,6 +384,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
     private boolean deleteReplay(UUID owner, String id) {
         Path folder = safeReplay(owner, id);
         if (!Files.isDirectory(folder)) return false;
+        shares.entrySet().removeIf(entry -> entry.getValue().directory.equals(folder));
         try (Stream<Path> paths = Files.walk(folder)) {
             for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
             return true;
@@ -308,6 +435,11 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 List<String> ids = list(player.getUniqueId());
                 player.sendMessage(prefix() + "§7Saved replays: §f" + ids.size());
                 ids.stream().limit(10).forEach(id -> player.sendMessage("§8- §b" + id));
+            }
+            case "share" -> {
+                if (!player.hasPermission("replaystudio.share")) return deny(player);
+                if (args.length < 2) player.sendMessage(prefix() + "§cUsage: /replay share <id>");
+                else shareReplay(player, args[1]);
             }
             case "info", "open", "delete", "rename" -> {
                 if (args.length < 2) { player.sendMessage(prefix() + "§cUsage: /replay " + sub + " <id>"); return true; }
@@ -377,6 +509,13 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         }
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
         return choices.stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
+    }
+
+    private static final class Share {
+        final String id;
+        final Path directory;
+        final long expiresAt;
+        Share(String id, Path directory, long expiresAt) { this.id = id; this.directory = directory; this.expiresAt = expiresAt; }
     }
 
     private static final class Session {

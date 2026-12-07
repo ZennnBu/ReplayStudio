@@ -1,42 +1,28 @@
 # ReplayStudio
 
-Professional Minecraft replay recording and cinematic video editor for Paper 1.21.11.
+Replay recording and browser-based cinematic editor for Paper 1.21.11.
 
-## Current milestone
-
-The first committed milestone provides the Paper plugin foundation: manual recording controls, configurable player-position sampling, selected player-originated event capture, per-player replay storage, replay metadata, and a GitHub Actions build workflow.
-
-The optional Fabric companion and browser-based 3D editor are separate components. They will be integrated through a versioned replay format after the server recording schema stabilizes.
-
-## Targets
-
-- Server: Paper 1.21.11.
-- Build JDK: 25; plugin bytecode target: Java 21 for server runtime compatibility.
-- Optional companion: Fabric client mod; not required for server-side recording.
-- Editor: responsive browser application for Android and desktop.
-- Export: actual MP4 rendering/encoding; quality depends on device/browser capability.
-
-## Performance principles
-
-- No synchronous disk writes in gameplay event handlers.
-- World/player API access stays on the server thread.
-- Replay persistence runs on a dedicated bounded background queue.
-- Movement sampling is configurable (default: every 2 ticks / 10 samples per second).
-- Recording duration and writer queue are bounded to protect server performance.
+## Current implementation
+- Paper plugin with manual start/stop/pause/resume, player samples and selected gameplay event capture.
+- Per-player replay manifests and NDJSON streams written through a bounded asynchronous storage queue.
+- Optional token-protected ZIP download endpoint. It is disabled until the server owner configures an HTTPS reverse proxy.
+- Responsive Three.js browser editor with replay import, 3D player/event preview, timeline, trim controls, camera keyframes and MP4 export.
+- GitHub Actions build artifacts for the Paper plugin and browser editor, plus a GitHub Pages deployment workflow.
 
 ## Build
-
-The GitHub Actions workflow builds the Paper plugin using Gradle 8.14.3 and JDK 25. To build in an environment with Gradle installed, run:
-
-`gradle --no-daemon :plugin:build`
-
-The plugin JAR is generated at `plugin/build/libs/ReplayStudio-0.1.0.jar` and uploaded as a workflow artifact.
+The workflow uses JDK 25 and Gradle 9.2.1 for the Paper plugin, and Node.js 22 for the browser editor.
 
 ## Commands
-
-- `/replay start|stop|pause|resume|status|list|info|open|delete|rename`
+- `/replay start|stop|pause|resume|status|list|info|open|share|delete|rename`
 - `/replaystudio version|reload|recordings|inspect|stop|purge`
 
-## Current limitations
+## Enable mobile replay downloads
+1. Configure a secure HTTPS reverse proxy to the plugin's download port.
+2. In `plugins/ReplayStudio/config.yml`, set `download.enabled: true` and `download.public-base-url: 'https://your-replay-domain.example'`.
+3. Restart the server.
+4. Players use `/replay share <replay-id>`; the one-hour link downloads a ZIP that can be imported into the web editor.
 
-This milestone is an event recorder, not yet a complete Flashback-equivalent replay reconstruction engine. Initial chunk snapshots, complete entity/client visual state, optional Fabric capture, the 3D web editor, authenticated replay delivery, camera editing, and real MP4 export remain future milestones. The editor command will clearly report that the editor is not deployed until that integration exists.
+Do not expose the plugin port directly to the public internet without a secure reverse proxy. The endpoint serves only token-authorized replay ZIPs.
+
+## Accuracy and release status
+This is an actively developed milestone, not yet a full Flashback-equivalent release. The recorder currently captures player movement and selected events. Complete chunk snapshots, richer entity/client capture, the full Fabric companion and exact world reconstruction remain unfinished. MP4 export is performed locally in the browser and depends on device/browser encoding support.

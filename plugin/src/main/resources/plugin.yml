@@ -7,7 +7,7 @@ description: Manual gameplay replay recorder and cinematic replay data foundatio
 commands:
   replay:
     description: Record and manage your ReplayStudio sessions.
-    usage: /replay <start|stop|pause|resume|status|list|info|open|delete|rename>
+    usage: /replay <start|stop|pause|resume|status|list|info|open|share|delete|rename>
     aliases: [rs]
   replaystudio:
     description: ReplayStudio administration commands.
@@ -19,6 +19,8 @@ permissions:
   replaystudio.view:
     default: true
   replaystudio.delete:
+    default: true
+  replaystudio.share:
     default: true
   replaystudio.admin:
     default: op
