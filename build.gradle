@@ -1,0 +1,4 @@
+allprojects {
+    group = 'com.aimvortex.replaystudio'
+    version = '0.1.0'
+}

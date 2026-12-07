@@ -1,0 +1,24 @@
+name: ReplayStudio
+version: '0.1.0'
+main: com.aimvortex.replaystudio.ReplayStudio
+api-version: '1.21.11'
+author: AimVortex
+description: Manual gameplay replay recorder and cinematic replay data foundation.
+commands:
+  replay:
+    description: Record and manage your ReplayStudio sessions.
+    usage: /replay <start|stop|pause|resume|status|list|info|open|delete|rename>
+    aliases: [rs]
+  replaystudio:
+    description: ReplayStudio administration commands.
+    usage: /replaystudio <version|reload|recordings|inspect|stop|purge>
+    aliases: [rstud]
+permissions:
+  replaystudio.record:
+    default: true
+  replaystudio.view:
+    default: true
+  replaystudio.delete:
+    default: true
+  replaystudio.admin:
+    default: op

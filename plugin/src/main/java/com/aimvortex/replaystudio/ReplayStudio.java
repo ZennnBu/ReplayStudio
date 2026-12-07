@@ -1,0 +1,403 @@
+package com.aimvortex.replaystudio;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.command.*;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.*;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.stream.Stream;
+
+public final class ReplayStudio extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
+    private final Map<UUID, Session> active = new ConcurrentHashMap<>();
+    private ThreadPoolExecutor storageWorker;
+    private Path replayRoot;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        replayRoot = getDataFolder().toPath().resolve("replays");
+        int capacity = Math.max(256, getConfig().getInt("storage.writer-queue-capacity", 8192));
+        storageWorker = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(capacity), task -> {
+                    Thread thread = new Thread(task, "ReplayStudio-Storage");
+                    thread.setDaemon(true);
+                    return thread;
+                }, new ThreadPoolExecutor.AbortPolicy());
+
+        getServer().getPluginManager().registerEvents(this, this);
+        bind("replay");
+        bind("replaystudio");
+        long interval = Math.max(1L, getConfig().getLong("recording.sample-interval-ticks", 2L));
+        Bukkit.getScheduler().runTaskTimer(this, this::samplePlayers, interval, interval);
+        getLogger().info("ReplayStudio 0.1.0 enabled.");
+    }
+
+    private void bind(String name) {
+        PluginCommand command = getCommand(name);
+        if (command != null) {
+            command.setExecutor(this);
+            command.setTabCompleter(this);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        for (UUID id : List.copyOf(active.keySet())) stopRecording(id);
+        if (storageWorker != null) {
+            storageWorker.shutdown();
+            try {
+                if (!storageWorker.awaitTermination(4, TimeUnit.SECONDS)) storageWorker.shutdownNow();
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                storageWorker.shutdownNow();
+            }
+        }
+    }
+
+    private boolean startRecording(Player player) {
+        UUID owner = player.getUniqueId();
+        if (active.containsKey(owner)) return false;
+        String id = "rs-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
+        Session session = new Session(id, owner, player.getName(), player.getWorld().getName(),
+                System.currentTimeMillis(), replayRoot.resolve(owner.toString()).resolve(id));
+        active.put(owner, session);
+        if (!queue(session, () -> {
+            Files.createDirectories(session.directory);
+            session.writer = Files.newBufferedWriter(session.directory.resolve("events.ndjson"),
+                    StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            writeManifest(session, "RECORDING");
+        })) {
+            active.remove(owner);
+            return false;
+        }
+        record(player, "record_start", position(player.getLocation()));
+        return true;
+    }
+
+    private boolean stopRecording(UUID owner) {
+        Session session = active.remove(owner);
+        if (session == null) return false;
+        session.recording = false;
+        return queue(session, () -> {
+            if (session.writer != null) {
+                session.writer.flush();
+                session.writer.close();
+                session.writer = null;
+            }
+            session.stoppedAt = System.currentTimeMillis();
+            writeManifest(session, "COMPLETE");
+        });
+    }
+
+    private void samplePlayers() {
+        if (active.isEmpty()) return;
+        long maxSeconds = getConfig().getLong("recording.max-duration-seconds", 3600L);
+        for (Session session : List.copyOf(active.values())) {
+            if (!session.recording || session.paused) continue;
+            if (maxSeconds > 0 && System.currentTimeMillis() - session.startedAt >= maxSeconds * 1000L) {
+                stopRecording(session.owner);
+                Player player = Bukkit.getPlayer(session.owner);
+                if (player != null) player.sendMessage(prefix() + "§eMaximum recording duration reached.");
+                continue;
+            }
+            Player player = Bukkit.getPlayer(session.owner);
+            if (player == null) {
+                stopRecording(session.owner);
+                continue;
+            }
+            record(player, "player_sample", position(player.getLocation()));
+        }
+    }
+
+    private void record(Player player, String type, String data) {
+        Session session = active.get(player.getUniqueId());
+        if (session == null || !session.recording || session.paused) return;
+        append(session, type, data);
+    }
+
+    private void append(Session session, String type, String data) {
+        long elapsed = Math.max(0L, System.currentTimeMillis() - session.startedAt);
+        String line = "{\"t\":" + elapsed + ",\"type\":" + quote(type) + ",\"data\":" + data + "}";
+        session.eventCount++;
+        queue(session, () -> {
+            if (session.writer == null) return;
+            session.writer.write(line);
+            session.writer.newLine();
+            int flushEvery = Math.max(1, getConfig().getInt("storage.flush-every-events", 20));
+            if (session.eventCount % flushEvery == 0) session.writer.flush();
+        });
+    }
+
+    private boolean queue(Session session, IoTask task) {
+        try {
+            storageWorker.execute(() -> {
+                try { task.run(); }
+                catch (IOException exception) {
+                    getLogger().severe("Replay storage error (" + session.id + "): " + exception.getMessage());
+                }
+            });
+            return true;
+        } catch (RejectedExecutionException exception) {
+            session.droppedEvents++;
+            return false;
+        }
+    }
+
+    private void writeManifest(Session s, String status) throws IOException {
+        long end = s.stoppedAt > 0 ? s.stoppedAt : System.currentTimeMillis();
+        String json = "{\n" +
+                "  \"format\": \"replaystudio\",\n" +
+                "  \"schema_version\": 1,\n" +
+                "  \"replay_id\": " + quote(s.id) + ",\n" +
+                "  \"owner_uuid\": " + quote(s.owner.toString()) + ",\n" +
+                "  \"owner_name\": " + quote(s.ownerName) + ",\n" +
+                "  \"world\": " + quote(s.worldName) + ",\n" +
+                "  \"started_at\": " + s.startedAt + ",\n" +
+                "  \"stopped_at\": " + s.stoppedAt + ",\n" +
+                "  \"duration_ms\": " + Math.max(0L, end - s.startedAt) + ",\n" +
+                "  \"event_count\": " + s.eventCount + ",\n" +
+                "  \"dropped_events\": " + s.droppedEvents + ",\n" +
+                "  \"status\": " + quote(status) + "\n}\n";
+        Path temp = s.directory.resolve("manifest.json.tmp");
+        Path target = s.directory.resolve("manifest.json");
+        Files.writeString(temp, json, StandardCharsets.UTF_8);
+        try {
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException unsupported) {
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static String position(Location l) {
+        return "{\"world\":" + quote(l.getWorld().getName()) + ",\"x\":" + l.getX() +
+                ",\"y\":" + l.getY() + ",\"z\":" + l.getZ() +
+                ",\"yaw\":" + l.getYaw() + ",\"pitch\":" + l.getPitch() + "}";
+    }
+
+    private static String quote(String value) {
+        if (value == null) return "null";
+        StringBuilder out = new StringBuilder("\"");
+        for (char c : value.toCharArray()) {
+            switch (c) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                default -> { if (c < 0x20) out.append(String.format("\\u%04x", (int)c)); else out.append(c); }
+            }
+        }
+        return out.append('"').toString();
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent e) {
+        var b = e.getBlock();
+        record(e.getPlayer(), "block_break", "{\"world\":" + quote(b.getWorld().getName()) +
+                ",\"x\":" + b.getX() + ",\"y\":" + b.getY() + ",\"z\":" + b.getZ() +
+                ",\"material\":" + quote(b.getType().name()) + "}");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockPlace(BlockPlaceEvent e) {
+        var b = e.getBlockPlaced();
+        record(e.getPlayer(), "block_place", "{\"world\":" + quote(b.getWorld().getName()) +
+                ",\"x\":" + b.getX() + ",\"y\":" + b.getY() + ",\"z\":" + b.getZ() +
+                ",\"material\":" + quote(b.getType().name()) + "}");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDamage(EntityDamageByEntityEvent e) {
+        Entity a = e.getDamager();
+        Entity v = e.getEntity();
+        Player owner = a instanceof Player p ? p : v instanceof Player p ? p : null;
+        if (owner != null) record(owner, "entity_damage", "{\"damager\":" + quote(a.getType().name()) +
+                ",\"victim\":" + quote(v.getType().name()) + ",\"damage\":" + e.getFinalDamage() + "}");
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent e) {
+        record(e.getEntity(), "player_death", "{\"player\":" + quote(e.getEntity().getName()) + "}");
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        stopRecording(e.getPlayer().getUniqueId());
+    }
+
+    private List<String> list(UUID owner) {
+        Path folder = replayRoot.resolve(owner.toString());
+        if (!Files.isDirectory(folder)) return List.of();
+        try (Stream<Path> paths = Files.list(folder)) {
+            return paths.filter(Files::isDirectory).map(p -> p.getFileName().toString())
+                    .sorted(Comparator.reverseOrder()).toList();
+        } catch (IOException ex) { return List.of(); }
+    }
+
+    private Path safeReplay(UUID owner, String id) {
+        if (id == null || !id.matches("rs-[0-9]{10,}-[a-f0-9]{8}")) return replayRoot.resolve("__invalid__");
+        Path base = replayRoot.resolve(owner.toString()).normalize();
+        Path target = base.resolve(id).normalize();
+        return target.startsWith(base) ? target : replayRoot.resolve("__invalid__");
+    }
+
+    private boolean deleteReplay(UUID owner, String id) {
+        Path folder = safeReplay(owner, id);
+        if (!Files.isDirectory(folder)) return false;
+        try (Stream<Path> paths = Files.walk(folder)) {
+            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+            return true;
+        } catch (IOException ex) { return false; }
+    }
+
+    private boolean renameReplay(UUID owner, String id, String name) {
+        Path folder = safeReplay(owner, id);
+        if (!Files.isRegularFile(folder.resolve("manifest.json"))) return false;
+        try {
+            Files.writeString(folder.resolve("display_name.txt"), name, StandardCharsets.UTF_8);
+            return true;
+        } catch (IOException ex) { return false; }
+    }
+
+    private String prefix() { return "§8[§bReplayStudio§8] §r"; }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        boolean adminCommand = command.getName().equalsIgnoreCase("replaystudio");
+        if (adminCommand) return adminCommand(sender, args);
+        if (!(sender instanceof Player player)) { sender.sendMessage("This command is player-only."); return true; }
+        if (args.length == 0) {
+            player.sendMessage("§bReplayStudio §7- /replay <start|stop|pause|resume|status|list|info|open|delete|rename>");
+            return true;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "start" -> player.sendMessage(prefix() + (player.hasPermission("replaystudio.record") && startRecording(player) ? "§aRecording started." : "§cCannot start recording (permission, already recording, or storage busy)."));
+            case "stop" -> player.sendMessage(prefix() + (stopRecording(player.getUniqueId()) ? "§aRecording saved." : "§cYou are not recording."));
+            case "pause" -> {
+                Session s = active.get(player.getUniqueId());
+                if (s == null || s.paused) player.sendMessage(prefix() + "§cNo active recording to pause.");
+                else { s.paused = true; appendControl(s, "record_pause"); player.sendMessage(prefix() + "§eRecording paused."); }
+            }
+            case "resume" -> {
+                Session s = active.get(player.getUniqueId());
+                if (s == null || !s.paused) player.sendMessage(prefix() + "§cNo paused recording to resume.");
+                else { s.paused = false; appendControl(s, "record_resume"); player.sendMessage(prefix() + "§aRecording resumed."); }
+            }
+            case "status" -> {
+                Session s = active.get(player.getUniqueId());
+                player.sendMessage(prefix() + "§7Status: §f" + (s == null ? "NOT_RECORDING" : s.paused ? "PAUSED" : "RECORDING"));
+                if (s != null) player.sendMessage("§7Replay ID: §b" + s.id);
+            }
+            case "list" -> {
+                if (!player.hasPermission("replaystudio.view")) return deny(player);
+                List<String> ids = list(player.getUniqueId());
+                player.sendMessage(prefix() + "§7Saved replays: §f" + ids.size());
+                ids.stream().limit(10).forEach(id -> player.sendMessage("§8- §b" + id));
+            }
+            case "info", "open", "delete", "rename" -> {
+                if (args.length < 2) { player.sendMessage(prefix() + "§cUsage: /replay " + sub + " <id>"); return true; }
+                Path folder = safeReplay(player.getUniqueId(), args[1]);
+                if (!Files.isRegularFile(folder.resolve("manifest.json"))) { player.sendMessage(prefix() + "§cReplay not found."); return true; }
+                if (sub.equals("info")) player.sendMessage(prefix() + "§7Replay: §b" + args[1] + " §7| Files: manifest.json, events.ndjson");
+                else if (sub.equals("open")) player.sendMessage(prefix() + "§eWeb editor integration is not deployed yet. Replay saved: §f" + args[1]);
+                else if (sub.equals("delete")) {
+                    if (!player.hasPermission("replaystudio.delete")) return deny(player);
+                    player.sendMessage(prefix() + (deleteReplay(player.getUniqueId(), args[1]) ? "§aReplay deleted." : "§cDelete failed."));
+                } else {
+                    if (args.length < 3) { player.sendMessage(prefix() + "§cUsage: /replay rename <id> <name>"); return true; }
+                    String name = String.join(" ", Arrays.copyOfRange(args, 2, args.length)).replaceAll("[\\r\\n]", "").trim();
+                    if (name.isBlank() || name.length() > 48) player.sendMessage(prefix() + "§cName must be 1-48 characters.");
+                    else player.sendMessage(prefix() + (renameReplay(player.getUniqueId(), args[1], name) ? "§aReplay renamed." : "§cRename failed."));
+                }
+            }
+            default -> player.sendMessage("§bReplayStudio §7- /replay <start|stop|pause|resume|status|list|info|open|delete|rename>");
+        }
+        return true;
+    }
+
+    private void appendControl(Session s, String type) {
+        long elapsed = System.currentTimeMillis() - s.startedAt;
+        String line = "{\"t\":" + elapsed + ",\"type\":" + quote(type) + ",\"data\":{}}";
+        s.eventCount++;
+        queue(s, () -> { if (s.writer != null) { s.writer.write(line); s.writer.newLine(); s.writer.flush(); } });
+    }
+
+    private boolean adminCommand(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("replaystudio.admin")) { sender.sendMessage("§cYou don't have permission."); return true; }
+        if (args.length == 0) { sender.sendMessage("§b/replaystudio <version|reload|recordings|inspect|stop|purge>"); return true; }
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "version" -> sender.sendMessage("§bReplayStudio §f" + getDescription().getVersion());
+            case "reload" -> { reloadConfig(); sender.sendMessage("§aConfig reloaded. Sampling interval applies after restart."); }
+            case "recordings" -> {
+                sender.sendMessage("§bActive recordings: §f" + active.size());
+                active.values().forEach(s -> sender.sendMessage("§8- §f" + s.ownerName + " §7| §b" + s.id + " §7| " + (s.paused ? "PAUSED" : "RECORDING")));
+            }
+            case "inspect", "stop", "purge" -> {
+                if (args.length < 2) { sender.sendMessage("§cUsage: /replaystudio " + args[0] + " <online-player>"); return true; }
+                Player target = Bukkit.getPlayerExact(args[1]);
+                if (target == null) { sender.sendMessage("§cPlayer must be online."); return true; }
+                if (args[0].equalsIgnoreCase("inspect")) sender.sendMessage("§f" + target.getName() + " §7status: §b" + (active.containsKey(target.getUniqueId()) ? "RECORDING" : "NOT_RECORDING"));
+                if (args[0].equalsIgnoreCase("stop")) sender.sendMessage(stopRecording(target.getUniqueId()) ? "§aRecording stopped." : "§cPlayer is not recording.");
+                if (args[0].equalsIgnoreCase("purge")) {
+                    int count = 0;
+                    for (String id : list(target.getUniqueId())) if (deleteReplay(target.getUniqueId(), id)) count++;
+                    sender.sendMessage("§aDeleted " + count + " replay(s).");
+                }
+            }
+            default -> sender.sendMessage("§b/replaystudio <version|reload|recordings|inspect|stop|purge>");
+        }
+        return true;
+    }
+
+    private boolean deny(Player player) { player.sendMessage(prefix() + "§cYou don't have permission."); return true; }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> choices;
+        if (command.getName().equalsIgnoreCase("replaystudio")) {
+            choices = args.length == 1 ? List.of("version", "reload", "recordings", "inspect", "stop", "purge") : Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+        } else {
+            choices = args.length == 1 ? List.of("start", "stop", "pause", "resume", "status", "list", "info", "open", "delete", "rename") :
+                    sender instanceof Player p ? list(p.getUniqueId()) : List.of();
+        }
+        String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
+        return choices.stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
+    }
+
+    private static final class Session {
+        final String id;
+        final UUID owner;
+        final String ownerName;
+        final String worldName;
+        final long startedAt;
+        final Path directory;
+        volatile boolean recording = true;
+        volatile boolean paused;
+        volatile long eventCount;
+        volatile long droppedEvents;
+        volatile long stoppedAt;
+        BufferedWriter writer;
+        Session(String id, UUID owner, String ownerName, String worldName, long startedAt, Path directory) {
+            this.id = id; this.owner = owner; this.ownerName = ownerName; this.worldName = worldName;
+            this.startedAt = startedAt; this.directory = directory;
+        }
+    }
+
+    @FunctionalInterface
+    private interface IoTask { void run() throws IOException; }
+}

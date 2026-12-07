@@ -1,0 +1,10 @@
+recording:
+  # 2 ticks = 10 player-position samples per second.
+  sample-interval-ticks: 2
+  max-duration-seconds: 3600
+storage:
+  writer-queue-capacity: 8192
+  flush-every-events: 20
+editor:
+  # Configure only after a real authenticated editor is deployed.
+  base-url: ''
