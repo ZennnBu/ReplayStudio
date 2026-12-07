@@ -167,14 +167,20 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 continue;
             }
             record(player, "player_sample", playerSample(player));
-            sampleNearbyEntities(session, player);
+            session.entitySampleCounter++;
+            int entityInterval = Math.max(1, getConfig().getInt("recording.entity-sample-interval-ticks", 10));
+            int schedulerInterval = Math.max(1, getConfig().getInt("recording.sample-interval-ticks", 2));
+            int entityEveryRuns = Math.max(1, (int) Math.ceil(entityInterval / (double) schedulerInterval));
+            if (session.entitySampleCounter % entityEveryRuns == 0) sampleNearbyEntities(session, player);
         }
     }
 
     private void sampleNearbyEntities(Session session, Player player) {
         Set<UUID> seen = new HashSet<>();
         Location origin = player.getLocation();
-        for (Entity entity : player.getWorld().getNearbyEntities(origin, 48, 32, 48)) {
+        int horizontal = Math.max(8, Math.min(48, getConfig().getInt("recording.entity-horizontal-radius", 24)));
+        int vertical = Math.max(8, Math.min(32, getConfig().getInt("recording.entity-vertical-radius", 16)));
+        for (Entity entity : player.getWorld().getNearbyEntities(origin, horizontal, vertical, horizontal)) {
             UUID id = entity.getUniqueId();
             seen.add(id);
             Location at = entity.getLocation();
@@ -310,7 +316,8 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         var b = e.getBlock();
         record(e.getPlayer(), "block_break", "{\"world\":" + quote(b.getWorld().getName()) +
                 ",\"x\":" + b.getX() + ",\"y\":" + b.getY() + ",\"z\":" + b.getZ() +
-                ",\"material\":" + quote(b.getType().name()) + "}");
+                ",\"material\":" + quote(b.getType().name()) +
+                ",\"block_data\":" + quote(b.getBlockData().getAsString()) + "}");
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -593,7 +600,23 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 Path folder = safeReplay(player.getUniqueId(), args[1]);
                 if (!Files.isRegularFile(folder.resolve("manifest.json"))) { player.sendMessage(prefix() + "§cReplay not found."); return true; }
                 if (sub.equals("info")) player.sendMessage(prefix() + "§7Replay: §b" + args[1] + " §7| Files: manifest.json, events.ndjson");
-                else if (sub.equals("open")) player.sendMessage(prefix() + "§eWeb editor integration is not deployed yet. Replay saved: §f" + args[1]);
+                else if (sub.equals("open")) {
+                    if (!player.hasPermission("replaystudio.view")) return deny(player);
+                    String editorUrl = getConfig().getString("editor.base-url", "").trim();
+                    if (editorUrl.isBlank()) {
+                        player.sendMessage(prefix() + "§cAdmin has not configured editor.base-url yet.");
+                        return true;
+                    }
+                    if (!editorUrl.startsWith("https://")) {
+                        player.sendMessage(prefix() + "§ceditor.base-url must use HTTPS.");
+                        return true;
+                    }
+                    player.sendMessage(prefix() + "§aOpen the ReplayStudio browser editor:");
+                    player.sendMessage("§b" + editorUrl);
+                    player.sendMessage(prefix() + "§7Preparing a one-hour replay ZIP download link...");
+                    shareReplay(player, args[1]);
+                    player.sendMessage(prefix() + "§7In the editor, choose Import replay and select the downloaded ZIP.");
+                }
                 else if (sub.equals("delete")) {
                     if (!player.hasPermission("replaystudio.delete")) return deny(player);
                     player.sendMessage(prefix() + (deleteReplay(player.getUniqueId(), args[1]) ? "§aReplay deleted." : "§cDelete failed."));
@@ -679,6 +702,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         volatile long stoppedAt;
         final Set<UUID> trackedEntities = ConcurrentHashMap.newKeySet();
         BufferedWriter writer;
+        int entitySampleCounter;
         Session(String id, UUID owner, String ownerName, String worldName, long startedAt, Path directory) {
             this.id = id; this.owner = owner; this.ownerName = ownerName; this.worldName = worldName;
             this.startedAt = startedAt; this.directory = directory;
