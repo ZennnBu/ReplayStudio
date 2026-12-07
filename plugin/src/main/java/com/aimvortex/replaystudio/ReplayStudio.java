@@ -100,6 +100,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
             active.remove(owner);
             return false;
         }
+        snapshotNearbyBlocks(player, session);
         record(player, "record_start", position(player.getLocation()));
         return true;
     }
@@ -117,6 +118,26 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
             session.stoppedAt = System.currentTimeMillis();
             writeManifest(session, "COMPLETE");
         });
+    }
+
+    private void snapshotNearbyBlocks(Player player, Session session) {
+        int horizontal = Math.max(0, Math.min(16, getConfig().getInt("recording.snapshot-horizontal-radius", 8)));
+        int vertical = Math.max(0, Math.min(16, getConfig().getInt("recording.snapshot-vertical-radius", 8)));
+        Location center = player.getLocation();
+        int cx = center.getBlockX(), cy = center.getBlockY(), cz = center.getBlockZ();
+        for (int x = cx - horizontal; x <= cx + horizontal; x++) {
+            for (int y = Math.max(player.getWorld().getMinHeight(), cy - vertical);
+                 y <= Math.min(player.getWorld().getMaxHeight() - 1, cy + vertical); y++) {
+                for (int z = cz - horizontal; z <= cz + horizontal; z++) {
+                    var block = player.getWorld().getBlockAt(x, y, z);
+                    if (block.getType().isAir()) continue;
+                    String data = "{\"world\":" + quote(player.getWorld().getName()) +
+                            ",\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z +
+                            ",\"material\":" + quote(block.getType().name()) + "}";
+                    append(session, "world_snapshot_block", data);
+                }
+            }
+        }
     }
 
     private void samplePlayers() {

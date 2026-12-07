@@ -113,7 +113,7 @@ function parseReplay(manifestText,eventsText){
   const events=eventsText.split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line)).sort((a,b)=>a.t-b.t);
   replay={manifest,events};duration=Math.max(Number(manifest.duration_ms)||0,...events.map(e=>Number(e.t)||0));
   samples=events.filter(e=>e.type==='player_sample'&&e.data&&Number.isFinite(e.data.x));
-  blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break');
+  blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break'||e.type==='world_snapshot_block').sort((a,b)=>a.t-b.t);
   entitySamples=events.filter(e=>(e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid);
   trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];clearBlocks();
   ui.empty.classList.add('hidden');ui.status.textContent='REPLAY LOADED';ui.status.style.color='#69dfb0';
