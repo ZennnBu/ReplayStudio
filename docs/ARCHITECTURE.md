@@ -18,7 +18,7 @@ Each replay contains manifest.json and events.ndjson. Event timestamps are milli
 
 ## Known limitations of milestone 1
 
-This is an event recorder, not yet a deterministic Minecraft world snapshot/reconstruction engine. It does not capture every chunk's initial block state, all entity metadata, particles, sounds, inventory animations, shader output, or client-only effects. The optional Fabric companion, 3D replay reconstruction, camera editor, authenticated web delivery, and actual MP4 export are later milestones. MP4 export must render actual frames and encode them; replay data must never be renamed to .mp4.
+This is an event recorder with bounded snapshots of already-sent chunks, not a deterministic or pixel-perfect Minecraft world reconstruction engine. It does not capture every chunk's initial block state, all entity metadata, particles, sounds, inventory animations, shader output, or client-only effects. The optional Fabric companion, procedural 3D replay preview, camera editor, protected replay download endpoint, and browser video export are implemented in the current development build; high-fidelity rendering and cloud upload remain later milestones. MP4 export must render actual frames and encode them; replay data must never be renamed to .mp4.
 
 ## Performance priorities
 
