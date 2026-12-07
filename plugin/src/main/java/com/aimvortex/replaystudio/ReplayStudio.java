@@ -755,7 +755,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         if (!id.matches("cloud-[0-9]{10,}-[a-f0-9]{8}")) { sendHttpText(exchange, 404, "Not found"); return; }
         Path dir = cloudRoot.resolve(id).normalize();
         if (!dir.startsWith(cloudRoot) || !Files.isDirectory(dir)) { sendHttpText(exchange, 404, "Not found"); return; }
-        deleteCloudDirectory(dir); sendHttpText(exchange, 204, "");
+        deleteCloudDirectory(dir); sendHttpText(exchange, 200, "Deleted");
     }
 
     private void deleteCloudDirectory(Path dir) throws IOException {
