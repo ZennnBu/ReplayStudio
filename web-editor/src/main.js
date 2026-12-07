@@ -126,35 +126,63 @@ function applyCamera(t){
 function makeEntityModel(typeName){
   const type=String(typeName||'').toLowerCase();
   const group=new THREE.Group();
-  const humanoid=/player|zombie|skeleton|creeper|villager|witch|pillager|piglin|husk|drowned|stray/.test(type);
+  const humanoid=/player|zombie|skeleton|villager|witch|pillager|piglin|husk|drowned|stray|enderman/.test(type);
   const animal=/cow|pig|sheep|wolf|cat|fox|horse|llama|goat|rabbit|chicken/.test(type);
   const color=type.includes('skeleton')||type.includes('stray')?0xd7d9d5:
     type.includes('zombie')||type.includes('drowned')||type.includes('husk')?0x668d64:
-    type.includes('creeper')?0x4d9b4c:animal?0x9a7958:0xb18a68;
+    type.includes('creeper')?0x4d9b4c:type.includes('spider')?0x29232b:
+    type.includes('enderman')?0x25202f:type.includes('slime')?0x76c85b:
+    type.includes('ghast')?0xe8e4e1:animal?0x9a7958:0xb18a68;
   const mat=new THREE.MeshStandardMaterial({color,roughness:.88});
   const dark=new THREE.MeshStandardMaterial({color:0x303342,roughness:.95});
+  const accent=new THREE.MeshStandardMaterial({color:type.includes('spider')?0x9b263e:0x202638,roughness:.8});
   const part=(name,geometry,x,y,z,material=mat)=>{const pivot=new THREE.Group();pivot.name=name;pivot.position.set(x,y,z);const mesh=new THREE.Mesh(geometry,material);pivot.add(mesh);group.add(pivot);return pivot;};
-  if(humanoid){
-    const body=part('body',new THREE.BoxGeometry(.48,.72,.28),0,1.05,0);
-    const head=part('head',new THREE.BoxGeometry(.42,.42,.42),0,1.64,0);
-    const leftArm=part('leftArm',new THREE.BoxGeometry(.2,.62,.22),-.36,1.08,0);
-    const rightArm=part('rightArm',new THREE.BoxGeometry(.2,.62,.22),.36,1.08,0);
-    const leftLeg=part('leftLeg',new THREE.BoxGeometry(.22,.62,.24),-.13,.38,0);
-    const rightLeg=part('rightLeg',new THREE.BoxGeometry(.22,.62,.24),.13,.38,0);
+  if(type.includes('creeper')){
+    part('body',new THREE.BoxGeometry(.55,1.05,.55),0,.95,0);
+    part('head',new THREE.BoxGeometry(.58,.58,.58),0,1.68,0);
+    part('face',new THREE.BoxGeometry(.28,.16,.035),0,1.62,-.305,accent);
+    const legs=[];for(const x of [-.19,.19])for(const z of [-.19,.19])legs.push(part('leg',new THREE.BoxGeometry(.23,.42,.23),x,.22,z));
+    group.userData.limbs=legs;
+  }else if(type.includes('spider')){
+    part('abdomen',new THREE.SphereGeometry(.42,10,8),0,.72,.22);
+    part('thorax',new THREE.SphereGeometry(.3,10,8),0,.72,-.25);
+    part('head',new THREE.SphereGeometry(.22,10,8),0,.82,-.55);
+    const legs=[];for(const side of [-1,1])for(let i=0;i<4;i++){const leg=part('leg',new THREE.BoxGeometry(.11,.11,.82),side*.25,.62,-.42+i*.28,accent);leg.rotation.z=side*(.55+i*.12);leg.userData.baseZ=leg.rotation.z;legs.push(leg);}
+    group.userData.limbs=legs;group.userData.animationKind='spider';
+  }else if(type.includes('slime')||type.includes('magma_cube')){
+    part('body',new THREE.BoxGeometry(.85,.85,.85),0,.48,0);
+    part('inner',new THREE.BoxGeometry(.48,.48,.48),0,.48,-.02,accent);
+    part('eyes',new THREE.BoxGeometry(.12,.1,.035),-.2,.62,-.44,dark);
+    part('eyes',new THREE.BoxGeometry(.12,.1,.035),.2,.62,-.44,dark);
+    part('mouth',new THREE.BoxGeometry(.2,.05,.035),0,.38,-.44,dark);group.userData.animationKind='slime';
+  }else if(type.includes('ghast')){
+    part('body',new THREE.BoxGeometry(1.15,1.15,1.15),0,1.05,0);
+    const tentacles=[];for(let i=0;i<9;i++)tentacles.push(part('tentacle',new THREE.BoxGeometry(.12,.55,.12),((i%3)-1)*.32,.28,(Math.floor(i/3)-1)*.32));
+    group.userData.limbs=tentacles;group.userData.animationKind='tentacles';
+  }else if(humanoid){
+    const scale=type.includes('enderman')?1.45:1;
+    const body=part('body',new THREE.BoxGeometry(.48,.72,.28),0,1.05*scale,0);
+    const head=part('head',new THREE.BoxGeometry(.42,.42,.42),0,1.64*scale,0);
+    const leftArm=part('leftArm',new THREE.BoxGeometry(.2,.62*scale,.22),-.36,1.08*scale,0);
+    const rightArm=part('rightArm',new THREE.BoxGeometry(.2,.62*scale,.22),.36,1.08*scale,0);
+    const leftLeg=part('leftLeg',new THREE.BoxGeometry(.22,.62*scale,.24),-.13,.38*scale,0);
+    const rightLeg=part('rightLeg',new THREE.BoxGeometry(.22,.62*scale,.24),.13,.38*scale,0);
     group.userData.limbs=[leftArm,rightArm,leftLeg,rightLeg];
     if(type.includes('skeleton')){body.children[0].material=dark;leftArm.children[0].material=dark;rightArm.children[0].material=dark;leftLeg.children[0].material=dark;rightLeg.children[0].material=dark;}
+    if(type.includes('villager'))part('nose',new THREE.BoxGeometry(.1,.16,.16),0,1.61,-.28,mat);
+    if(type.includes('enderman')){head.children[0].scale.set(1.05,1.15,1.05);group.userData.animationKind='enderman';}
   }else if(animal){
-    part('body',new THREE.BoxGeometry(.72,.55,1.05),0,.72,0);
-    part('head',new THREE.BoxGeometry(.48,.48,.48),0,1.02,-.62);
-    const legs=[];
-    for(const x of [-.23,.23])for(const z of [-.34,.34])legs.push(part('leg',new THREE.BoxGeometry(.17,.48,.17),x,.24,z));
+    const horseLike=/horse|llama|goat/.test(type);
+    part('body',new THREE.BoxGeometry(horseLike?.55:.72,horseLike?.65:.55,horseLike?1.2:1.05),0,.72,0);
+    part('head',new THREE.BoxGeometry(horseLike?.38:.48,horseLike?.58:.48,horseLike?.42:.48),0,1.12,-.62);
+    if(type.includes('sheep'))part('wool',new THREE.BoxGeometry(.86,.68,1.16),0,.8,0,new THREE.MeshStandardMaterial({color:0xe5e2da,roughness:1}));
+    if(type.includes('chicken'))part('beak',new THREE.BoxGeometry(.18,.12,.2),0,1.08,-.91,new THREE.MeshStandardMaterial({color:0xe6ad37}));
+    const legs=[];for(const x of [-.23,.23])for(const z of [-.34,.34])legs.push(part('leg',new THREE.BoxGeometry(.17,.48,.17),x,.24,z));
     group.userData.limbs=legs;
   }else{
-    part('body',new THREE.BoxGeometry(.7,.8,.55),0,.7,0);
-    part('head',new THREE.BoxGeometry(.55,.55,.55),0,1.35,0);
+    part('body',new THREE.BoxGeometry(.7,.8,.55),0,.7,0);part('head',new THREE.BoxGeometry(.55,.55,.55),0,1.35,0);
   }
-  group.userData.modelType=type;
-  return group;
+  group.userData.modelType=type;return group;
 }
 function renderEntities(t){
   const latest=new Map(), next=new Map(), removed=new Set();
@@ -182,8 +210,15 @@ function renderEntities(t){
     }
     mesh.position.set(x,y,z);
     mesh.rotation.y=-yaw*Math.PI/180;
-    const limbs=mesh.userData.limbs||[];const speed=Math.hypot(Number(d.vx)||0,Number(d.vz)||0);const swing=Math.min(.75,speed*3.5)*Math.sin(t/90);
-    limbs.forEach((limb,index)=>{limb.rotation.x=swing*(index%2===0?1:-1);});
+    const limbs=mesh.userData.limbs||[];
+    const speed=Math.hypot(Number(d.vx)||0,Number(d.vz)||0);
+    const swing=Math.min(.75,speed*3.5)*Math.sin(t/90);
+    limbs.forEach((limb,index)=>{
+      if(mesh.userData.animationKind==='spider')limb.rotation.z=(limb.userData.baseZ||0)+swing*(index%2===0?1:-1)*.45;
+      else if(mesh.userData.animationKind==='tentacles')limb.rotation.x=Math.sin(t/180+index)*.18;
+      else limb.rotation.x=swing*(index%2===0?1:-1);
+    });
+    if(mesh.userData.animationKind==='slime'){const pulse=1+Math.sin(t/170)*.07;mesh.scale.set(1/pulse,pulse,1/pulse);}
   }
 }
 function renderAt(t){
