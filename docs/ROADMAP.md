@@ -1,20 +1,23 @@
 # ReplayStudio Delivery Roadmap
 
-## Available in the current repository milestone
-- Paper 1.21.11 manual recording foundation.
-- Per-player replay manifests and NDJSON event streams.
-- Dedicated bounded asynchronous storage writer.
-- Responsive browser 3D preview, timeline, playback speed, clip trim, camera keyframe capture and MP4 render pipeline.
-- GitHub Actions build artifacts for plugin and web editor.
+## Implemented in the current repository
+- Paper 1.21.11 manual recording and management commands.
+- Player movement, rotation, health, food, movement flags and equipment samples.
+- Bounded block-area snapshot around the player at recording start; block placement and break events.
+- Nearby entity spawn/sample/removal, position, rotation, velocity and living-entity health capture.
+- Event-driven inventory snapshots and item/hand/interact events.
+- Bounded asynchronous writer and per-player NDJSON replay format.
+- Optional tokenized ZIP transfer endpoint (off by default; HTTPS reverse proxy required).
+- Browser editor import, playback, trim, simplified block/entity preview, camera keyframe capture and MP4 export.
 
-## Remaining before a Flashback-equivalent release
-1. Capture initial chunk/block snapshots and world metadata.
-2. Expand entity lifecycle, equipment, inventory, pose, projectile, vehicle, sound and particle event capture.
-3. Implement authenticated replay transfer from the game server to the browser.
-4. Implement optional Fabric companion for client-only state and richer reconstruction.
-5. Reconstruct the full world in the browser, including block states and entity models.
-6. Add robust camera spline/keyframe editing, clip tracks, audio tracks and export settings.
-7. Run integration/performance tests on real Paper 1.21.11 servers and Android browsers.
+## Remaining before a high-fidelity release
+1. Chunk-aware snapshots with complete block states, block entities and world metadata.
+2. Optional Fabric client companion and versioned server/client protocol.
+3. Client-side particles, sounds, animation states, camera/player perspective and other visual-only capture.
+4. Real Minecraft entity models and accurate block-state rendering in the editor.
+5. Camera spline/keyframe editing, independent tracks and richer clip tools.
+6. Safer authenticated editor upload/download integration and replay library management.
+7. Automated schema tests, Paper integration tests, long-session load tests and Android browser export tests.
 
 ## Accuracy statement
-A server plugin alone cannot capture every visual detail rendered only by a Minecraft client. The optional client mod is needed for the highest-fidelity experience. Current editor exports the replay preview it can reconstruct from the captured event data, not a pixel-perfect copy of the original gameplay.
+A server plugin cannot observe every visual detail rendered only by a Minecraft client. The current editor reconstructs a simplified preview from recorded data; it is not a pixel-perfect recording of the original gameplay. A Fabric companion is required for the highest-fidelity capture goal.
