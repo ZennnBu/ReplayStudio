@@ -94,7 +94,7 @@ function rebuildBlocks(t){
     if(ev.type==='block_break'){const old=blockMeshes.get(key);if(old){scene.remove(old);blockMeshes.delete(key);}continue;}
     if((ev.type==='block_place'||ev.type==='world_snapshot_block')&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number.isFinite(d.z)){
       const mesh=makeBlockMesh(d);
-      mesh.position.set(d.x,d.y+.5,d.z);scene.add(mesh);blockMeshes.set(key,mesh);
+      mesh.position.set(d.x,d.y+.5,d.z);mesh.visible=trackVisibility.blocks;scene.add(mesh);blockMeshes.set(key,mesh);
     }
   }
   lastBlockTime=t;
@@ -165,7 +165,7 @@ function renderEntities(t){
     }
     let mesh=entityMeshes.get(id);
     if(!mesh){
-      mesh=makeEntityModel(d.type);
+      mesh=makeEntityModel(d.type);mesh.visible=trackVisibility.entities;
       scene.add(mesh);entityMeshes.set(id,mesh);
     }
     mesh.position.set(x,y,z);
