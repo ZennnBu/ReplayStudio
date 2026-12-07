@@ -97,8 +97,10 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         UUID owner = player.getUniqueId();
         if (active.containsKey(owner)) return false;
         String id = "rs-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
+        Location origin = player.getLocation();
         Session session = new Session(id, owner, player.getName(), player.getWorld().getName(),
-                System.currentTimeMillis(), replayRoot.resolve(owner.toString()).resolve(id));
+                origin.getX(), origin.getY(), origin.getZ(), System.currentTimeMillis(),
+                replayRoot.resolve(owner.toString()).resolve(id));
         active.put(owner, session);
         if (!queue(session, () -> {
             Files.createDirectories(session.directory);
@@ -258,6 +260,9 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 "  \"owner_uuid\": " + quote(s.owner.toString()) + ",\n" +
                 "  \"owner_name\": " + quote(s.ownerName) + ",\n" +
                 "  \"world\": " + quote(s.worldName) + ",\n" +
+                "  \"origin_x\": " + s.originX + ",\n" +
+                "  \"origin_y\": " + s.originY + ",\n" +
+                "  \"origin_z\": " + s.originZ + ",\n" +
                 "  \"started_at\": " + s.startedAt + ",\n" +
                 "  \"stopped_at\": " + s.stoppedAt + ",\n" +
                 "  \"duration_ms\": " + Math.max(0L, end - s.startedAt) + ",\n" +
@@ -325,7 +330,8 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         var b = e.getBlockPlaced();
         record(e.getPlayer(), "block_place", "{\"world\":" + quote(b.getWorld().getName()) +
                 ",\"x\":" + b.getX() + ",\"y\":" + b.getY() + ",\"z\":" + b.getZ() +
-                ",\"material\":" + quote(b.getType().name()) + "}");
+                ",\"material\":" + quote(b.getType().name()) +
+                ",\"block_data\":" + quote(b.getBlockData().getAsString()) + "}");
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -693,6 +699,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         final UUID owner;
         final String ownerName;
         final String worldName;
+        final double originX, originY, originZ;
         final long startedAt;
         final Path directory;
         volatile boolean recording = true;
@@ -703,8 +710,10 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         final Set<UUID> trackedEntities = ConcurrentHashMap.newKeySet();
         BufferedWriter writer;
         int entitySampleCounter;
-        Session(String id, UUID owner, String ownerName, String worldName, long startedAt, Path directory) {
+        Session(String id, UUID owner, String ownerName, String worldName,
+                double originX, double originY, double originZ, long startedAt, Path directory) {
             this.id = id; this.owner = owner; this.ownerName = ownerName; this.worldName = worldName;
+            this.originX = originX; this.originY = originY; this.originZ = originZ;
             this.startedAt = startedAt; this.directory = directory;
         }
     }
