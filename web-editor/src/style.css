@@ -23,3 +23,5 @@
 .cloud-input{width:100%;background:#0d1320;border:1px solid #30394e;border-radius:7px;color:#e7ebf5;padding:9px;font-size:10px}
 .cloud-tools .range-label{margin:8px 0 5px}
 @media(max-width:560px){.track-edit-row{grid-template-columns:64px repeat(3,minmax(0,1fr));gap:4px}.track-edit-row input{padding:5px 3px;font-size:8px}}
+
+.key-time-input{width:74px;min-width:0;background:#0d1320;border:1px solid #30394e;border-radius:5px;color:#e7ebf5;padding:5px;font-size:9px}
