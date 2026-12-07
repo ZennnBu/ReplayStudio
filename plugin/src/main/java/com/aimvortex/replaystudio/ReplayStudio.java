@@ -185,7 +185,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
             for (int i = 0; i < chunksPerTick && iterator.hasNext(); i++) {
                 Chunk chunk = iterator.next();
                 if (!chunk.getWorld().isChunkLoaded(chunk.getX(), chunk.getZ())) continue;
-                long key = (((long) chunk.getX()) << 32) ^ (chunk.getZ() & 0xffffffffL);
+                String key = chunk.getWorld().getName() + ":" + chunk.getX() + ":" + chunk.getZ();
                 if (!session.snapshotChunkKeys.add(key)) continue;
 
                 ChunkSnapshot snapshot = chunk.getChunkSnapshot();
