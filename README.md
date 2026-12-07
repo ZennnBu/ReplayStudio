@@ -14,7 +14,9 @@ Replay recording and a mobile-friendly browser editor for Paper 1.21.11.
 - Optional token-protected ZIP download endpoint (disabled by default; requires HTTPS reverse proxy).
 - `/replay open <id>` prints the configured HTTPS editor URL and prepares a one-hour ZIP download link.
 - Three.js editor with player playback, snapshot/place/break block preview, interpolated entity movement, trim controls, camera keyframes and MP4 export.
-- GitHub Actions build artifacts for the plugin and web editor.
+- Optional Fabric 1.21.11 client sidecar recorder with `/rsc start|stop|status` and a dedicated GitHub Actions JAR artifact.
+- Browser editor can merge `client-events.ndjson` from a combined ZIP using wall-clock timestamps.
+- GitHub Actions build artifacts for the Paper plugin, Fabric client companion and web editor.
 
 ## Build
 GitHub Actions uses JDK 25 + Gradle 9.2.1 for the Paper plugin and Node.js 22 for the browser editor.
@@ -29,9 +31,10 @@ GitHub Actions uses JDK 25 + Gradle 9.2.1 for the Paper plugin and Node.js 22 fo
 3. In `plugins/ReplayStudio/config.yml`, set `editor.base-url` to that HTTPS Pages URL.
 4. For replay ZIP downloads, configure an HTTPS reverse proxy to the plugin's download endpoint, then set `download.enabled: true` and `download.public-base-url` to the HTTPS base URL.
 5. Restart the server.
-6. Use `/replay open <replay-id>`, open the editor URL, download the replay ZIP from the chat, then import the ZIP in the browser.
+6. Use `/replay open <replay-id>`, open the editor URL, download the replay ZIP, then import the ZIP in the browser.
+7. For optional client samples, run `/rsc start` and `/rsc stop` in the Fabric client. Add the resulting sidecar file to the replay ZIP with the exact name `client-events.ndjson`, then import the combined ZIP.
 
 Never expose the raw plugin download port directly to the public internet. Keep the endpoint behind a properly configured HTTPS reverse proxy and firewall.
 
 ## Current release limitations
-This is still a development build, not a full Flashback-equivalent release. The startup block snapshot is a bounded cuboid around the recording origin, not a complete world/chunk snapshot. The editor uses simplified geometric representations, not Minecraft's complete block-state and entity model renderer. The optional Fabric companion is planned but not implemented. Client-only particles, sounds, exact animations, skin/model fidelity and pixel-perfect reconstruction are not captured. Browser MP4 export uses the phone/PC CPU and memory and may fail on lower-memory devices. Real-server and Android runtime testing is still required.
+This is still a development build, not a full Flashback-equivalent release. The startup block snapshot is a bounded cuboid around the recording origin, not a complete world/chunk snapshot. The editor uses simplified geometric representations, not Minecraft's complete block-state and entity model renderer. The optional Fabric companion currently records client-side player metadata to a separate local sidecar; it does not yet capture particles, sounds or complete client-rendered entity animations. Client-only particles, sounds, exact animations, skin/model fidelity and pixel-perfect reconstruction are not captured. Browser MP4 export uses the phone/PC CPU and memory and may fail on lower-memory devices. Real-server and Android runtime testing is still required.
