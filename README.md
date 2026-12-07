@@ -6,14 +6,14 @@ Replay recording and a mobile-friendly browser editor for Paper 1.21.11.
 - Manual recording controls: start, stop, pause, resume, status, list, info, rename, delete and share.
 - Player position/rotation, health, hunger, movement state and equipped-item samples.
 - Recording-origin coordinates in the manifest; the editor recenters replay data around the origin.
-- Bounded nearby block snapshot at recording start, plus block place/break events including block-data strings.
+- Render-distance-bounded snapshots of already-sent chunks, refreshed as the player moves to discover newly visible chunks without force-loading, plus block place/break events with block-data strings.
 - Nearby entity spawn/sample/removal events, including position, rotation, velocity and living-entity health.
 - Configurable, throttled entity sampling to reduce server overhead.
 - Event-driven inventory snapshots, held-slot changes, hand swaps, item use/consume/drop/pickup and entity interaction events.
 - Bounded asynchronous storage queue and per-player NDJSON replay files.
 - Optional token-protected ZIP download endpoint (disabled by default; requires HTTPS reverse proxy).
 - `/replay open <id>` prints the configured HTTPS editor URL and prepares a one-hour ZIP download link.
-- Three.js editor with playback, block-state-aware cube/slab/stair previews, articulated humanoid/animal entity templates with movement animation, trim controls, camera keyframe navigation/deletion, independent player/world/entity/camera tracks, and MP4 export.
+- Three.js editor with playback, block-state-aware cube/slab/stair previews, procedural humanoid, animal, creeper, spider, slime and ghast entity models with movement-specific animation, trim controls, camera keyframe navigation/deletion and smooth spline interpolation, independent player/world/entity/camera tracks, and MP4 export.
 - Browser replay library backed by IndexedDB: imported ZIPs are saved locally on the current device and can be reopened or deleted.
 - Optional Fabric 1.21.11 client sidecar recorder with `/rsc start|stop|status` and a dedicated GitHub Actions JAR artifact.
 - Browser editor can merge `client-events.ndjson` from a combined ZIP using wall-clock timestamps.
