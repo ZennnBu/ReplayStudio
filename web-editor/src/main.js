@@ -87,7 +87,11 @@ function applyCamera(t){
 }
 function renderEntities(t){
   const latest=new Map();
-  for(const ev of entitySamples){if(ev.t>t)break;latest.set(ev.data.uuid,ev.data);}
+  for(const ev of entitySamples){
+    if(ev.t>t)break;
+    if(ev.type==='entity_remove')latest.delete(ev.data.uuid);
+    else latest.set(ev.data.uuid,ev.data);
+  }
   for(const [id,mesh] of entityMeshes){if(!latest.has(id)){scene.remove(mesh);entityMeshes.delete(id);}}
   for(const [id,d] of latest){
     let mesh=entityMeshes.get(id);
@@ -110,7 +114,7 @@ function parseReplay(manifestText,eventsText){
   replay={manifest,events};duration=Math.max(Number(manifest.duration_ms)||0,...events.map(e=>Number(e.t)||0));
   samples=events.filter(e=>e.type==='player_sample'&&e.data&&Number.isFinite(e.data.x));
   blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break');
-  entitySamples=events.filter(e=>e.type==='entity_sample'&&e.data&&e.data.uuid);
+  entitySamples=events.filter(e=>(e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid);
   trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];clearBlocks();
   ui.empty.classList.add('hidden');ui.status.textContent='REPLAY LOADED';ui.status.style.color='#69dfb0';
   ui.project.textContent=manifest.replay_id||manifest.owner_name||'Imported replay';
