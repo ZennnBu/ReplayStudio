@@ -31,6 +31,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.security.SecureRandom;
 import java.nio.charset.StandardCharsets;
@@ -40,11 +42,13 @@ import java.util.concurrent.*;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import java.util.zip.ZipInputStream;
 
 public final class ReplayStudio extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
     private final Map<UUID, Session> active = new ConcurrentHashMap<>();
     private ThreadPoolExecutor storageWorker;
     private Path replayRoot;
+    private Path cloudRoot;
     private HttpServer downloadServer;
     private ExecutorService downloadExecutor;
     private final Map<String, Share> shares = new ConcurrentHashMap<>();
@@ -54,6 +58,13 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
     public void onEnable() {
         saveDefaultConfig();
         replayRoot = getDataFolder().toPath().resolve("replays");
+        cloudRoot = getDataFolder().toPath().resolve("cloud-library");
+        if (getConfig().getBoolean("cloud.enabled", false) && getConfig().getString("cloud.api-token", "").isBlank()) {
+            byte[] tokenBytes = new byte[32]; secureRandom.nextBytes(tokenBytes);
+            getConfig().set("cloud.api-token", Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes));
+            saveConfig();
+            getLogger().warning("A cloud library API token was generated and saved in config.yml. Copy it into the ReplayStudio editor.");
+        }
         int capacity = Math.max(256, getConfig().getInt("storage.writer-queue-capacity", 8192));
         storageWorker = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(capacity), task -> {
@@ -512,12 +523,13 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
     }
 
     private void startDownloadServer() {
-        if (!getConfig().getBoolean("download.enabled", false)) return;
+        if (!getConfig().getBoolean("download.enabled", false) && !getConfig().getBoolean("cloud.enabled", false)) return;
         try {
             String bindAddress = getConfig().getString("download.bind-address", "0.0.0.0");
             int port = Math.max(1024, Math.min(65535, getConfig().getInt("download.port", 8765)));
             downloadServer = HttpServer.create(new InetSocketAddress(bindAddress, port), 0);
-            downloadServer.createContext("/replay/", this::handleDownload);
+            if (getConfig().getBoolean("download.enabled", false)) downloadServer.createContext("/replay/", this::handleDownload);
+            if (getConfig().getBoolean("cloud.enabled", false)) downloadServer.createContext("/api/replays", this::handleCloudLibrary);
             downloadExecutor = Executors.newFixedThreadPool(2, task -> {
                 Thread thread = new Thread(task, "ReplayStudio-Download");
                 thread.setDaemon(true);
@@ -570,6 +582,158 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         } finally {
             exchange.close();
         }
+    }
+
+    private void handleCloudLibrary(HttpExchange exchange) throws IOException {
+        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        List<String> allowed = getConfig().getStringList("cloud.allowed-origins");
+        if (origin != null && !allowed.contains(origin)) { sendHttpText(exchange, 403, "Origin not allowed"); return; }
+        if (origin != null) {
+            exchange.getResponseHeaders().set("Access-Control-Allow-Origin", origin);
+            exchange.getResponseHeaders().set("Vary", "Origin");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Replay-Filename");
+            exchange.getResponseHeaders().set("Access-Control-Max-Age", "600");
+        }
+        if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(204, -1); exchange.close(); return;
+        }
+        String expected = getConfig().getString("cloud.api-token", "");
+        String supplied = exchange.getRequestHeaders().getFirst("Authorization");
+        if (expected.isBlank() || supplied == null || !java.security.MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), supplied.replaceFirst("(?i)^Bearer\\s+", "").getBytes(StandardCharsets.UTF_8))) {
+            sendHttpText(exchange, 401, "Unauthorized"); return;
+        }
+        String path = exchange.getRequestURI().getPath();
+        String suffix = path.length() <= "/api/replays".length() ? "" : path.substring("/api/replays".length());
+        if (suffix.isEmpty() || "/".equals(suffix)) {
+            if ("GET".equalsIgnoreCase(exchange.getRequestMethod())) { listCloudReplays(exchange); return; }
+            if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) { uploadCloudReplay(exchange); return; }
+            exchange.getResponseHeaders().set("Allow", "GET, POST, OPTIONS");
+            sendHttpText(exchange, 405, "Method not allowed"); return;
+        }
+        String[] parts = suffix.split("/");
+        if (parts.length == 3 && "download".equals(parts[2]) && "GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            downloadCloudReplay(exchange, parts[1]); return;
+        }
+        if (parts.length == 2 && "DELETE".equalsIgnoreCase(exchange.getRequestMethod())) {
+            deleteCloudReplay(exchange, parts[1]); return;
+        }
+        sendHttpText(exchange, 404, "Not found");
+    }
+
+    private void listCloudReplays(HttpExchange exchange) throws IOException {
+        Files.createDirectories(cloudRoot);
+        List<String> rows = new ArrayList<>();
+        try (Stream<Path> paths = Files.list(cloudRoot)) {
+            for (Path dir : paths.filter(Files::isDirectory).toList()) {
+                String id = dir.getFileName().toString();
+                if (!id.matches("cloud-[0-9]{10,}-[a-f0-9]{8}")) continue;
+                Path manifest = dir.resolve("manifest.json");
+                if (!Files.isRegularFile(manifest) || !Files.isRegularFile(dir.resolve("events.ndjson"))) continue;
+                String name = id;
+                Path display = dir.resolve("display_name.txt");
+                if (Files.isRegularFile(display)) name = Files.readString(display, StandardCharsets.UTF_8).replaceAll("[\\r\\n]", "");
+                rows.add("{\"id\":" + quote(id) + ",\"name\":" + quote(name) +
+                        ",\"filename\":" + quote("ReplayStudio-" + id + ".zip") + "}");
+            }
+        }
+        rows.sort(Comparator.reverseOrder());
+        sendHttpJson(exchange, 200, "{\"replays\":[" + String.join(",", rows) + "]}");
+    }
+
+    private void uploadCloudReplay(HttpExchange exchange) throws IOException {
+        long maxBytes = Math.max(1, getConfig().getLong("cloud.max-upload-mb", 256)) * 1024L * 1024L;
+        Path temp = getDataFolder().toPath().resolve("cloud-upload-" + UUID.randomUUID() + ".zip");
+        try {
+            long received = copyLimited(exchange.getRequestBody(), temp, maxBytes);
+            if (received < 1) { sendHttpText(exchange, 400, "Empty upload"); return; }
+            String id = "cloud-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
+            Path target = cloudRoot.resolve(id);
+            Files.createDirectories(target);
+            Set<String> allowedEntries = Set.of("manifest.json", "events.ndjson", "client-events.ndjson", "display_name.txt");
+            long extracted = 0;
+            try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(temp), StandardCharsets.UTF_8)) {
+                ZipEntry entry;
+                while ((entry = zip.getNextEntry()) != null) {
+                    String name = entry.getName();
+                    if (entry.isDirectory()) continue;
+                    if (!allowedEntries.contains(name)) throw new IOException("Unsupported replay ZIP entry: " + name);
+                    Path out = target.resolve(name).normalize();
+                    if (!out.getParent().equals(target)) throw new IOException("Invalid ZIP entry path");
+                    extracted += copyLimited(zip, out, maxBytes - extracted);
+                    zip.closeEntry();
+                }
+            } catch (Exception exception) {
+                deleteCloudDirectory(target);
+                sendHttpText(exchange, 400, "Invalid replay ZIP: " + exception.getMessage());
+                return;
+            }
+            if (!Files.isRegularFile(target.resolve("manifest.json")) || !Files.isRegularFile(target.resolve("events.ndjson"))) {
+                deleteCloudDirectory(target); sendHttpText(exchange, 400, "Replay ZIP must contain manifest.json and events.ndjson"); return;
+            }
+            String suppliedName = exchange.getRequestHeaders().getFirst("X-Replay-Filename");
+            String displayName = suppliedName == null ? id : suppliedName.replaceAll("[\\r\\n\\\\/]", "").trim();
+            if (displayName.length() > 100) displayName = displayName.substring(0, 100);
+            Files.writeString(target.resolve("display_name.txt"), displayName.isBlank() ? id : displayName, StandardCharsets.UTF_8);
+            sendHttpJson(exchange, 201, "{\"id\":" + quote(id) + ",\"name\":" + quote(displayName) + "}");
+        } catch (IOException exception) {
+            sendHttpText(exchange, 413, "Upload exceeds configured limit or could not be stored");
+        } finally { Files.deleteIfExists(temp); exchange.close(); }
+    }
+
+    private void downloadCloudReplay(HttpExchange exchange, String id) throws IOException {
+        if (!id.matches("cloud-[0-9]{10,}-[a-f0-9]{8}")) { sendHttpText(exchange, 404, "Not found"); return; }
+        Path dir = cloudRoot.resolve(id).normalize();
+        if (!dir.startsWith(cloudRoot) || !Files.isRegularFile(dir.resolve("manifest.json")) ||
+                !Files.isRegularFile(dir.resolve("events.ndjson"))) { sendHttpText(exchange, 404, "Not found"); return; }
+        exchange.getResponseHeaders().set("Content-Type", "application/zip");
+        exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"ReplayStudio-" + id + ".zip\"");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(200, 0);
+        try (ZipOutputStream zip = new ZipOutputStream(exchange.getResponseBody())) {
+            addZipEntry(zip, dir.resolve("manifest.json"), "manifest.json");
+            addZipEntry(zip, dir.resolve("events.ndjson"), "events.ndjson");
+            for (String optional : List.of("client-events.ndjson", "display_name.txt"))
+                if (Files.isRegularFile(dir.resolve(optional))) addZipEntry(zip, dir.resolve(optional), optional);
+        } finally { exchange.close(); }
+    }
+
+    private void deleteCloudReplay(HttpExchange exchange, String id) throws IOException {
+        if (!id.matches("cloud-[0-9]{10,}-[a-f0-9]{8}")) { sendHttpText(exchange, 404, "Not found"); return; }
+        Path dir = cloudRoot.resolve(id).normalize();
+        if (!dir.startsWith(cloudRoot) || !Files.isDirectory(dir)) { sendHttpText(exchange, 404, "Not found"); return; }
+        deleteCloudDirectory(dir); sendHttpText(exchange, 204, "");
+    }
+
+    private void deleteCloudDirectory(Path dir) throws IOException {
+        if (!Files.exists(dir)) return;
+        try (Stream<Path> paths = Files.walk(dir)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+        }
+    }
+
+    private static long copyLimited(InputStream input, Path target, long limit) throws IOException {
+        if (limit < 0) throw new IOException("Upload limit exceeded");
+        long total = 0; byte[] buffer = new byte[8192];
+        try (OutputStream output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                total += read;
+                if (total > limit) throw new IOException("Upload limit exceeded");
+                output.write(buffer, 0, read);
+            }
+        }
+        return total;
+    }
+
+    private static void sendHttpJson(HttpExchange exchange, int status, String json) throws IOException {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(status, body.length);
+        try (OutputStream output = exchange.getResponseBody()) { output.write(body); }
+        finally { exchange.close(); }
     }
 
     private static void addZipEntry(ZipOutputStream zip, Path source, String entryName) throws IOException {
