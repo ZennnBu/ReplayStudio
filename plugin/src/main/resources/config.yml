@@ -1,20 +1,23 @@
 recording:
-  # 2 ticks = 10 player-position samples per second.
+  # Player position samples per second: 2 ticks = 10 samples/second.
   sample-interval-ticks: 2
+  # Entity scans are intentionally less frequent to reduce server load.
+  entity-sample-interval-ticks: 10
+  entity-horizontal-radius: 24
+  entity-vertical-radius: 16
   max-duration-seconds: 3600
-  # Captures a bounded block area around the player at recording start.
+  # Bounded startup block snapshot around the recording origin.
   snapshot-horizontal-radius: 8
   snapshot-vertical-radius: 8
 storage:
   writer-queue-capacity: 8192
   flush-every-events: 20
 download:
-  # Enable only when a firewall/reverse proxy is configured.
+  # Keep disabled unless an HTTPS reverse proxy and firewall are configured.
   enabled: false
   bind-address: '0.0.0.0'
   port: 8765
-  # Set to an HTTPS public URL; the plugin appends /replay/<secure-token>.
   public-base-url: ''
 editor:
-  # Configure only after a real authenticated editor is deployed.
+  # Example: https://zennnbu.github.io/ReplayStudio/
   base-url: ''
