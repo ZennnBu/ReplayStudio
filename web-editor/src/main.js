@@ -477,6 +477,8 @@ ui.export.addEventListener('click',exportVideo);
 window.ReplayStudioBridge={
   loadReplayFile(file){return importFile(file);},
   setTrackVisible(name,visible){if(!(name in trackVisibility))return;trackVisibility[name]=Boolean(visible);renderAt(current);},
+  getEventLanes(){return (replay?.events||[]).filter(event=>event&&typeof event.type==='string'&&Number.isFinite(Number(event.t))).map(event=>({type:event.type,t:Number(event.t),data:event.data||{}}));},
+  seek(time){current=Math.max(0,Math.min(duration,Number(time)||0));playing=false;ui.play.textContent='▶ Play';renderAt(current);updateTime();},
   addCameraKeyframe(){if(!replay)return null;cameraKeys.push({t:current,position:camera.position.toArray(),target:controls.target.toArray()});cameraKeys.sort((a,b)=>a.t-b.t);return cameraKeys.length-1;},
   getCameraKeyframes(){return cameraKeys.map((key,index)=>({index,t:key.t}));},
   seekCameraKeyframe(index){const key=cameraKeys[index];if(!key)return;current=key.t;renderAt(current);updateTime();},
