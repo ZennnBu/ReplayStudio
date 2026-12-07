@@ -130,8 +130,8 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
     }
 
     private void snapshotNearbyBlocks(Player player, Session session) {
-        int horizontal = Math.max(0, Math.min(16, getConfig().getInt("recording.snapshot-horizontal-radius", 8)));
-        int vertical = Math.max(0, Math.min(16, getConfig().getInt("recording.snapshot-vertical-radius", 8)));
+        int horizontal = Math.max(0, Math.min(8, getConfig().getInt("recording.snapshot-horizontal-radius", 8)));
+        int vertical = Math.max(0, Math.min(8, getConfig().getInt("recording.snapshot-vertical-radius", 8)));
         Location center = player.getLocation();
         int cx = center.getBlockX(), cy = center.getBlockY(), cz = center.getBlockZ();
         for (int x = cx - horizontal; x <= cx + horizontal; x++) {
