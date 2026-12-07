@@ -67,7 +67,7 @@ function rebuildBlocks(t){
   while(blockCursor<blockEvents.length&&blockEvents[blockCursor].t<=t){
     const ev=blockEvents[blockCursor++],d=ev.data||{},key=[d.world,d.x,d.y,d.z].join(':');
     if(ev.type==='block_break'){const old=blockMeshes.get(key);if(old){scene.remove(old);blockMeshes.delete(key);}continue;}
-    if(ev.type==='block_place'&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number.isFinite(d.z)){
+    if((ev.type==='block_place'||ev.type==='world_snapshot_block')&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number.isFinite(d.z)){
       const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:materialColor(d.material),roughness:.9}));
       mesh.position.set(d.x,d.y+.5,d.z);scene.add(mesh);blockMeshes.set(key,mesh);
     }
@@ -86,22 +86,32 @@ function applyCamera(t){
   controls.target.set(...a.target).lerp(new THREE.Vector3(...b.target),f);
 }
 function renderEntities(t){
-  const latest=new Map();
+  const latest=new Map(), next=new Map(), removed=new Set();
   for(const ev of entitySamples){
-    if(ev.t>t)break;
-    if(ev.type==='entity_remove')latest.delete(ev.data.uuid);
-    else latest.set(ev.data.uuid,ev.data);
+    const id=ev.data.uuid;
+    if(ev.t<=t){
+      if(ev.type==='entity_remove'){latest.delete(id);removed.add(id);}
+      else {latest.set(id,{data:ev.data,time:ev.t});removed.delete(id);}
+    }else if(!next.has(id)) next.set(id,ev);
   }
   for(const [id,mesh] of entityMeshes){if(!latest.has(id)){scene.remove(mesh);entityMeshes.delete(id);}}
-  for(const [id,d] of latest){
+  for(const [id,state] of latest){
+    const d=state.data, future=next.get(id);
+    let x=Number(d.x)||0,y=Number(d.y)||0,z=Number(d.z)||0,yaw=Number(d.yaw)||0;
+    if(future&&future.type!=='entity_remove'&&future.t>state.time){
+      const f=THREE.MathUtils.clamp((t-state.time)/(future.t-state.time),0,1);
+      x+=(Number(future.data.x)-x)*f;y+=(Number(future.data.y)-y)*f;z+=(Number(future.data.z)-z)*f;
+      const targetYaw=Number(future.data.yaw)||0;
+      yaw+=THREE.MathUtils.euclideanModulo(targetYaw-yaw+180,360)-180;
+    }
     let mesh=entityMeshes.get(id);
     if(!mesh){
       const color=String(d.type||'').includes('PLAYER')?0xe2b36f:0x9b83dc;
       mesh=new THREE.Mesh(new THREE.BoxGeometry(.65,1.25,.65),new THREE.MeshStandardMaterial({color,roughness:.8}));
       scene.add(mesh);entityMeshes.set(id,mesh);
     }
-    mesh.position.set(Number(d.x)||0,(Number(d.y)||0)+.62,Number(d.z)||0);
-    mesh.rotation.y=-(Number(d.yaw)||0)*Math.PI/180;
+    mesh.position.set(x,y+.62,z);
+    mesh.rotation.y=-yaw*Math.PI/180;
   }
 }
 function renderAt(t){
@@ -114,7 +124,7 @@ function parseReplay(manifestText,eventsText){
   replay={manifest,events};duration=Math.max(Number(manifest.duration_ms)||0,...events.map(e=>Number(e.t)||0));
   samples=events.filter(e=>e.type==='player_sample'&&e.data&&Number.isFinite(e.data.x));
   blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break'||e.type==='world_snapshot_block').sort((a,b)=>a.t-b.t);
-  entitySamples=events.filter(e=>(e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid);
+  entitySamples=events.filter(e=>(e.type==='entity_spawn'||e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid);
   trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];clearBlocks();
   ui.empty.classList.add('hidden');ui.status.textContent='REPLAY LOADED';ui.status.style.color='#69dfb0';
   ui.project.textContent=manifest.replay_id||manifest.owner_name||'Imported replay';
