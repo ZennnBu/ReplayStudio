@@ -6,6 +6,10 @@ import com.sun.net.httpserver.HttpServer;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.Container;
+import org.bukkit.block.Sign;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.Location;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.command.*;
@@ -200,9 +204,10 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 if (!session.snapshotChunkKeys.add(key)) continue;
 
                 ChunkSnapshot snapshot = chunk.getChunkSnapshot();
+                List<String> tileEntityLines = serializeTileEntities(chunk.getTileEntities());
                 int minY = chunk.getWorld().getMinHeight();
                 int maxY = chunk.getWorld().getMaxHeight();
-                if (!queue(session, () -> writeChunkSnapshot(session, snapshot, minY, maxY))) {
+                if (!queue(session, () -> writeChunkSnapshot(session, snapshot, minY, maxY, tileEntityLines))) {
                     session.snapshotChunkKeys.remove(key);
                 }
             }
@@ -213,7 +218,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         }, 1L, 1L);
     }
 
-    private void writeChunkSnapshot(Session session, ChunkSnapshot snapshot, int minY, int maxY)
+    private void writeChunkSnapshot(Session session, ChunkSnapshot snapshot, int minY, int maxY, List<String> tileEntityLines)
             throws IOException {
         if (session.writer == null) return;
         int baseX = snapshot.getX() << 4;
@@ -242,9 +247,56 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 }
             }
         }
+        for (String tileData : tileEntityLines) {
+            long timestamp = System.currentTimeMillis();
+            long elapsed = Math.max(0L, timestamp - session.startedAt);
+            session.writer.write("{\"t\":" + elapsed + ",\"timestamp_ms\":" + timestamp +
+                    ",\"type\":\"block_entity_snapshot\",\"data\":" + tileData + "}");
+            session.writer.newLine(); session.eventCount++;
+        }
         int flushEvery = Math.max(1, getConfig().getInt("storage.flush-every-events", 20));
         session.writer.flush();
         session.snapshotChunksCompleted++;
+    }
+
+    private List<String> serializeTileEntities(BlockState[] states) {
+        List<String> records = new ArrayList<>();
+        for (BlockState state : states) {
+            StringBuilder json = new StringBuilder("{");
+            json.append("\"world\":").append(quote(state.getWorld().getName()))
+                    .append(",\"x\":").append(state.getX()).append(",\"y\":").append(state.getY())
+                    .append(",\"z\":").append(state.getZ())
+                    .append(",\"material\":").append(quote(state.getType().name()));
+            if (state instanceof Sign sign) {
+                json.append(",\"kind\":\"sign\",\"lines\":[");
+                String[] lines = sign.getLines();
+                for (int i = 0; i < lines.length; i++) {
+                    if (i > 0) json.append(',');
+                    json.append(quote(lines[i]));
+                }
+                json.append(']');
+            }
+            if (state instanceof Container container) {
+                json.append(",\"kind\":\"container\",\"items\":[");
+                boolean first = true;
+                var inventory = container.getInventory();
+                for (int slot = 0; slot < inventory.getSize(); slot++) {
+                    ItemStack item = inventory.getItem(slot);
+                    if (item == null || item.getType().isAir()) continue;
+                    if (!first) json.append(',');
+                    first = false;
+                    String displayName = item.hasItemMeta() ? item.getItemMeta().getDisplayName() : "";
+                    json.append("{\"slot\":").append(slot)
+                            .append(",\"material\":").append(quote(item.getType().name()))
+                            .append(",\"amount\":").append(item.getAmount())
+                            .append(",\"display_name\":").append(quote(displayName)).append('}');
+                }
+                json.append(']');
+            }
+            json.append('}');
+            records.add(json.toString());
+        }
+        return List.copyOf(records);
     }
 
     private void samplePlayers() {
