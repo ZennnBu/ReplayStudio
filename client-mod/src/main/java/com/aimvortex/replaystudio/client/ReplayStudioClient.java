@@ -33,7 +33,7 @@ public final class ReplayStudioClient implements ClientModInitializer {
                     .then(ClientCommandManager.literal("start").executes(context -> start(context.getSource().getClient()) ? Command.SINGLE_SUCCESS : 0))
                     .then(ClientCommandManager.literal("stop").executes(context -> stop() ? Command.SINGLE_SUCCESS : 0))
                     .then(ClientCommandManager.literal("status").executes(context -> {
-                        context.getSource().sendFeedback(() -> net.minecraft.network.chat.Component.literal(
+                        context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal(
                                 recording ? "ReplayStudio client capture is recording: " + activeFile : "ReplayStudio client capture is stopped."));
                         return Command.SINGLE_SUCCESS;
                     })));
@@ -65,7 +65,7 @@ public final class ReplayStudioClient implements ClientModInitializer {
                     StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             recording = true;
             append("{\"t\":0,\"timestamp_ms\":" + startedAt + ",\"type\":\"client_record_start\",\"data\":{\"dimension\":\"" +
-                    escape(client.level.dimension().location().toString()) + "\"}}");
+                    escape(client.level.dimension().toString()) + "\"}}");
             client.player.displayClientMessage(net.minecraft.network.chat.Component.literal(
                     "§bReplayStudio§7: Client sidecar recording started."), false);
             return true;
