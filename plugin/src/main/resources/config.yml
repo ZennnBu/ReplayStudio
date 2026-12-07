@@ -6,9 +6,9 @@ recording:
   entity-horizontal-radius: 24
   entity-vertical-radius: 16
   max-duration-seconds: 3600
-  # Bounded startup block snapshot around the recording origin.
-  snapshot-horizontal-radius: 8
-  snapshot-vertical-radius: 8
+  # Snapshot only chunks already sent to this player, bounded by client render distance.
+  # No additional chunks are requested or force-loaded by ReplayStudio.
+  snapshot-chunks-per-tick: 1
 storage:
   writer-queue-capacity: 8192
   flush-every-events: 20
