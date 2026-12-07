@@ -804,7 +804,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
     }
 
     private void shareReplay(Player player, String id) {
-        if (downloadServer == null) {
+        if (downloadServer == null || !getConfig().getBoolean("download.enabled", false)) {
             player.sendMessage(prefix() + "§cReplay downloads are disabled or the download endpoint failed to start.");
             return;
         }
