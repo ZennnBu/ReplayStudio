@@ -480,6 +480,7 @@ window.ReplayStudioBridge={
   addCameraKeyframe(){if(!replay)return null;cameraKeys.push({t:current,position:camera.position.toArray(),target:controls.target.toArray()});cameraKeys.sort((a,b)=>a.t-b.t);return cameraKeys.length-1;},
   getCameraKeyframes(){return cameraKeys.map((key,index)=>({index,t:key.t}));},
   seekCameraKeyframe(index){const key=cameraKeys[index];if(!key)return;current=key.t;renderAt(current);updateTime();},
+  setCameraKeyframeTime(index,time){const key=cameraKeys[index];if(!key)return false;key.t=Math.max(0,Math.min(duration,Number(time)||0));cameraKeys.sort((a,b)=>a.t-b.t);renderAt(current);return true;},
   removeCameraKeyframe(index){if(index<0||index>=cameraKeys.length)return;cameraKeys.splice(index,1);renderAt(current);},
   setTrackTiming(name,offset,start,end){
     if(!(name in trackSettings))return false;
