@@ -81,6 +81,15 @@
               <label><input type="checkbox" data-track="camera" checked> Camera motion</label>
             </div>
             <div class="camera-tools">
+              <div class="eyebrow">MULTI-TRACK TIMELINE</div>
+              <p class="help">Each track can be shifted and trimmed independently. Values are milliseconds from the replay start.</p>
+              <div id="track-editor" class="track-editor"><span class="muted">Import a replay to edit tracks.</span></div>
+              <div class="project-actions">
+                <button id="project-export" class="button">Export edit project</button>
+                <label class="button">Import edit project<input id="project-import" type="file" accept=".json" hidden></label>
+              </div>
+            </div>
+            <div class="camera-tools">
               <button id="advanced-add-key" class="button full" disabled>＋ Add camera key</button>
               <div id="advanced-keyframes" class="keyframe-list"><span class="muted">No camera keys</span></div>
             </div>
@@ -88,7 +97,20 @@
               <div class="range-label"><span>Saved on this device</span><button id="library-refresh" class="button">Refresh</button></div>
               <div id="replay-library" class="library-list"><span class="muted">No saved replays</span></div>
             </div>
-            <p class="help">Imported replay ZIPs are stored in this browser on this device. They are not uploaded to a remote server.</p>
+            <div class="cloud-tools">
+              <div class="eyebrow">REMOTE CLOUD LIBRARY</div>
+              <label class="range-label">API base URL</label>
+              <input id="cloud-endpoint" class="cloud-input" type="url" placeholder="https://your-api.example.com">
+              <label class="range-label">Bearer token (optional)</label>
+              <input id="cloud-token" class="cloud-input" type="password" placeholder="Paste access token">
+              <div class="project-actions">
+                <button id="cloud-connect" class="button">Load cloud library</button>
+                <button id="cloud-upload" class="button primary" disabled>Upload current replay</button>
+              </div>
+              <div id="cloud-status" class="help">Connect a compatible replay API to enable remote upload and sync.</div>
+              <div id="cloud-library" class="library-list"></div>
+            </div>
+            <p class="help">Cloud mode requires a compatible HTTPS API with CORS enabled. Your token is kept only for this browser tab session.</p>
           </section>
           <section class="side-card export-card">
             <span class="eyebrow">FINAL OUTPUT</span>
