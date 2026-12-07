@@ -23,13 +23,38 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.14.3'
+          gradle-version: '9.2.1'
       - name: Build Paper plugin
-        run: gradle --no-daemon :plugin:build
+        run: gradle --no-daemon :plugin:clean :plugin:build
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v4
         with:
           name: ReplayStudio-Paper-1.21.11
           path: plugin/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
+
+  build-web-editor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-editor
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web-editor/package-lock.json
+      - name: Install dependencies
+        run: npm install
+      - name: Build browser editor
+        run: npm run build
+      - name: Upload editor site
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReplayStudio-Web-Editor
+          path: web-editor/dist/
           if-no-files-found: error
           retention-days: 14

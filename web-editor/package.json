@@ -1,0 +1,20 @@
+{
+  "name": "replaystudio-web-editor",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@ffmpeg/ffmpeg": "0.12.10",
+    "@ffmpeg/util": "0.12.2",
+    "jszip": "3.10.1",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.1"
+  }
+}

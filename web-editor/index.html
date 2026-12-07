@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#090b12" />
+    <meta name="description" content="ReplayStudio mobile-friendly Minecraft replay editor." />
+    <title>ReplayStudio Editor</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="brand" href="#"><span class="brand-mark">R</span><span>REPLAY<span class="muted">STUDIO</span></span></a>
+        <div class="top-actions">
+          <span id="project-label" class="project-label">No replay loaded</span>
+          <label class="button primary import-button">Import replay<input id="file-input" type="file" accept=".zip,.json,.ndjson,.txt" hidden /></label>
+        </div>
+      </header>
+      <main class="workspace">
+        <section class="viewer-panel">
+          <div class="panel-heading">
+            <div><span class="eyebrow">3D PLAYBACK</span><h1>Replay viewer</h1></div>
+            <span id="status" class="status">WAITING FOR REPLAY</span>
+          </div>
+          <div id="viewport" class="viewport">
+            <div class="empty-state" id="empty-state">
+              <div class="empty-icon">▧</div>
+              <h2>Bring your replay to life</h2>
+              <p>Import a ReplayStudio ZIP or its manifest and event files to open the 3D timeline.</p>
+              <label class="button primary">Choose replay<input id="empty-file-input" type="file" accept=".zip,.json,.ndjson,.txt" hidden /></label>
+            </div>
+            <div class="viewer-hint">DRAG TO ORBIT · PINCH / SCROLL TO ZOOM</div>
+          </div>
+          <div class="transport">
+            <button id="play" class="button primary" disabled>▶ Play</button>
+            <button id="reset-camera" class="button" disabled>Reset camera</button>
+            <span id="time-readout" class="time-readout">00:00.0 / 00:00.0</span>
+            <label class="speed-label">Speed
+              <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+            </label>
+          </div>
+          <div class="timeline-wrap">
+            <input id="timeline" type="range" min="0" max="1000" value="0" disabled />
+            <div class="timeline-labels"><span>START</span><span id="duration-label">00:00.0</span><span>END</span></div>
+          </div>
+        </section>
+        <aside class="side-panel">
+          <section class="side-card">
+            <span class="eyebrow">PROJECT</span>
+            <h2 id="replay-name">No replay selected</h2>
+            <div class="stat-grid">
+              <div><strong id="duration-stat">—</strong><small>Duration</small></div>
+              <div><strong id="events-stat">—</strong><small>Events</small></div>
+              <div><strong id="samples-stat">—</strong><small>Samples</small></div>
+              <div><strong id="world-stat">—</strong><small>World</small></div>
+            </div>
+          </section>
+          <section class="side-card">
+            <span class="eyebrow">CLIP EDITOR</span>
+            <h2>Trim your video</h2>
+            <label class="range-label">In point <output id="in-value">0.0s</output></label>
+            <input id="trim-in" type="range" min="0" max="1000" value="0" disabled />
+            <label class="range-label">Out point <output id="out-value">0.0s</output></label>
+            <input id="trim-out" type="range" min="0" max="1000" value="1000" disabled />
+            <p class="help">Choose the part of the replay you want to render.</p>
+          </section>
+          <section class="side-card">
+            <span class="eyebrow">CINEMATIC CAMERA</span>
+            <h2>Camera keyframes</h2>
+            <p class="help">Move the camera by dragging the 3D view, then save a camera position at the current time.</p>
+            <button id="add-keyframe" class="button full" disabled>＋ Save camera keyframe</button>
+            <div id="keyframes" class="keyframe-list"><span class="muted">No keyframes yet</span></div>
+          </section>
+          <section class="side-card export-card">
+            <span class="eyebrow">FINAL OUTPUT</span>
+            <h2>Export video</h2>
+            <label class="range-label">Resolution
+              <select id="resolution"><option value="720">720p · Mobile friendly</option><option value="1080">1080p · High quality</option></select>
+            </label>
+            <button id="export" class="button primary full" disabled>Render MP4</button>
+            <div id="export-progress" class="progress hidden"><div id="progress-bar"></div></div>
+            <p id="export-message" class="help">MP4 rendering runs in your browser. Keep this tab open while exporting.</p>
+          </section>
+        </aside>
+      </main>
+      <footer>ReplayStudio · Browser editor · Replay files stay on your device</footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
