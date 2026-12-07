@@ -20,7 +20,7 @@ const ui = {
 
 let scene, camera, renderer, controls, player, playerHead, grid, replay=null, samples=[], blockEvents=[];
 let duration=0, current=0, playing=false, lastFrame=0, trimStart=0, trimEnd=0, cameraKeys=[];
-let blockMeshes=new Map(), blockCursor=0, lastBlockTime=-1, entityMeshes=new Map(), entitySamples=[], ffmpeg=null, ffmpegLoading=null;
+let blockMeshes=new Map(), blockCursor=0, lastBlockTime=-1, blockEntityEvents=[], blockEntityMeshes=new Map(), tileCursor=0, lastTileTime=-1, entityMeshes=new Map(), entitySamples=[], ffmpeg=null, ffmpegLoading=null;
 const trackVisibility={player:true,blocks:true,entities:true,camera:true};
 
 function initScene(){
@@ -55,7 +55,8 @@ function updateTime(){
   ui.time.textContent=fmt(current)+' / '+fmt(duration);
   ui.timeline.value=duration?Math.round(current/duration*1000):0;
 }
-function clearBlocks(){for(const m of blockMeshes.values()){scene.remove(m);}blockMeshes.clear();blockCursor=0;lastBlockTime=-1;}
+function clearTileEntities(){for(const mesh of blockEntityMeshes.values()){scene.remove(mesh);mesh.material?.map?.dispose();mesh.material?.dispose();}blockEntityMeshes.clear();tileCursor=0;lastTileTime=-1;}
+function clearBlocks(){for(const m of blockMeshes.values()){scene.remove(m);}blockMeshes.clear();blockCursor=0;lastBlockTime=-1;clearTileEntities();}
 function interpolate(t){
   if(!samples.length)return null;
   let left=0,right=samples.length-1;
@@ -98,6 +99,27 @@ function rebuildBlocks(t){
     }
   }
   lastBlockTime=t;
+}
+function makeTileLabel(data){
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;const ctx=canvas.getContext('2d');
+  ctx.fillStyle='rgba(12,16,26,.92)';ctx.fillRect(0,0,512,256);ctx.strokeStyle='#8b78d8';ctx.lineWidth=8;ctx.strokeRect(4,4,504,248);
+  ctx.fillStyle='#f2f4fa';ctx.font='bold 30px sans-serif';
+  const lines=Array.isArray(data.lines)?data.lines:(Array.isArray(data.items)?data.items.slice(0,5).map(item=>item.amount+'x '+item.material):[data.material||'Block entity']);
+  lines.slice(0,5).forEach((line,index)=>ctx.fillText(String(line).slice(0,30),22,48+index*42));
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  const material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false});
+  const sprite=new THREE.Sprite(material);sprite.scale.set(1.7,.85,1);sprite.position.set(Number(data.x)+.5,Number(data.y)+1.55,Number(data.z)+.5);return sprite;
+}
+function rebuildTileEntities(t){
+  if(t<lastTileTime)clearTileEntities();
+  while(tileCursor<blockEntityEvents.length&&blockEntityEvents[tileCursor].t<=t){
+    const event=blockEntityEvents[tileCursor++],data=event.data||{};
+    if(data.kind!=='sign'&&data.kind!=='container')continue;
+    const key=[data.world,data.x,data.y,data.z].join(':');
+    const old=blockEntityMeshes.get(key);if(old){scene.remove(old);old.material?.map?.dispose();old.material?.dispose();}
+    const label=makeTileLabel(data);label.visible=trackVisibility.blocks;scene.add(label);blockEntityMeshes.set(key,label);
+  }
+  lastTileTime=t;
 }
 function materialColor(name=''){
   const n=String(name).toLowerCase();if(n.includes('diamond'))return 0x48d8e8;if(n.includes('gold'))return 0xf4c542;if(n.includes('iron'))return 0xb9c1cc;if(n.includes('wood')||n.includes('plank'))return 0x9b7048;if(n.includes('stone')||n.includes('cobble'))return 0x818995;if(n.includes('dirt')||n.includes('grass'))return 0x63864b;return 0x9c83dc;
@@ -296,6 +318,7 @@ function renderAt(t){
   const p=playerClock.active?interpolate(playerClock.time):null;
   if(p){player.position.set(p.x,p.y+.75,p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;}
   rebuildBlocks(blockClock.active?blockClock.time:-1);
+  rebuildTileEntities(blockClock.active?blockClock.time:-1);
   if(entityClock.active)renderEntities(entityClock.time);else renderEntities(-1);
   if(cameraClock.active&&trackVisibility.camera)applyCamera(cameraClock.time);
   renderer.render(scene,camera);
@@ -319,6 +342,7 @@ function parseReplay(manifestText,eventsText,clientEventsText=null){
   samples=events.filter(e=>(e.type==='player_sample'||e.type==='client_player_sample')&&e.data&&Number.isFinite(e.data.x));
   blockEvents=events.filter(e=>e.type==='block_place'||e.type==='block_break'||e.type==='world_snapshot_block').sort((a,b)=>a.t-b.t);
   entitySamples=events.filter(e=>(e.type==='entity_spawn'||e.type==='entity_sample'||e.type==='entity_remove')&&e.data&&e.data.uuid);
+  blockEntityEvents=events.filter(e=>e.type==='block_entity_snapshot'&&e.data).sort((a,b)=>a.t-b.t);
   trimStart=0;trimEnd=duration;current=0;playing=false;cameraKeys=[];for(const setting of Object.values(trackSettings)){setting.offset=0;setting.start=0;setting.end=duration;}clearBlocks();
   ui.empty.classList.add('hidden');ui.status.textContent='REPLAY LOADED';ui.status.style.color='#69dfb0';
   ui.project.textContent=manifest.replay_id||manifest.owner_name||'Imported replay';
