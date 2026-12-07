@@ -102,14 +102,26 @@ function rebuildBlocks(t){
 function materialColor(name=''){
   const n=String(name).toLowerCase();if(n.includes('diamond'))return 0x48d8e8;if(n.includes('gold'))return 0xf4c542;if(n.includes('iron'))return 0xb9c1cc;if(n.includes('wood')||n.includes('plank'))return 0x9b7048;if(n.includes('stone')||n.includes('cobble'))return 0x818995;if(n.includes('dirt')||n.includes('grass'))return 0x63864b;return 0x9c83dc;
 }
+function catmullRomVector(p0,p1,p2,p3,t){
+  const t2=t*t,t3=t2*t;
+  return new THREE.Vector3(
+    .5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3),
+    .5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3),
+    .5*((2*p1.z)+(-p0.z+p2.z)*t+(2*p0.z-5*p1.z+4*p2.z-p3.z)*t2+(-p0.z+3*p1.z-3*p2.z+p3.z)*t3)
+  );
+}
 function applyCamera(t){
   if(!trackVisibility.camera||cameraKeys.length<1)return;
-  if(cameraKeys.length===1){camera.position.fromArray(cameraKeys[0].position);controls.target.fromArray(cameraKeys[0].target);return;}
-  const keys=[...cameraKeys].sort((a,b)=>a.t-b.t);let a=keys[0],b=keys[keys.length-1];
-  for(let i=1;i<keys.length;i++){if(keys[i].t>=t){a=keys[i-1];b=keys[i];break;}}
+  const keys=[...cameraKeys].sort((a,b)=>a.t-b.t);
+  if(keys.length===1){camera.position.fromArray(keys[0].position);controls.target.fromArray(keys[0].target);return;}
+  let segment=0;
+  while(segment<keys.length-2&&keys[segment+1].t<t)segment++;
+  const a=keys[segment],b=keys[segment+1];
   const f=b.t===a.t?0:THREE.MathUtils.clamp((t-a.t)/(b.t-a.t),0,1);
-  camera.position.set(...a.position).lerp(new THREE.Vector3(...b.position),f);
-  controls.target.set(...a.target).lerp(new THREE.Vector3(...b.target),f);
+  const p0=keys[Math.max(0,segment-1)],p3=keys[Math.min(keys.length-1,segment+2)];
+  const position=catmullRomVector(new THREE.Vector3(...p0.position),new THREE.Vector3(...a.position),new THREE.Vector3(...b.position),new THREE.Vector3(...p3.position),f);
+  const target=catmullRomVector(new THREE.Vector3(...p0.target),new THREE.Vector3(...a.target),new THREE.Vector3(...b.target),new THREE.Vector3(...p3.target),f);
+  camera.position.copy(position);controls.target.copy(target);
 }
 function makeEntityModel(typeName){
   const type=String(typeName||'').toLowerCase();
