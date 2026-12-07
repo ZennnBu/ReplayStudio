@@ -14,8 +14,10 @@ Replay recording and a mobile-friendly browser editor for Paper 1.21.11, with an
 - Bounded asynchronous storage queue and per-player NDJSON replay files.
 - Optional token-protected ZIP download endpoint, disabled by default and intended to run behind an HTTPS reverse proxy.
 - /replay open <id> prepares an editor URL and an expiring ZIP download link when configured.
-- Three.js browser editor with playback, trim controls, camera keyframes with smooth spline interpolation, independent player/world/entity/camera visibility tracks, procedural previews for common humanoids, animals, creepers, spiders, slimes and ghasts, and browser-side video export.
+- Three.js browser editor with playback, trim controls, camera keyframes with smooth spline interpolation, independent player/world/entity/camera visibility tracks, procedural mob previews with species-specific rigs and movement animation, and browser-side video export.
 - Browser replay library backed by IndexedDB, plus edit-project JSON import/export and independently timed player/world/entity/camera tracks.
+- Categorized replay event/effect lanes with clickable exact-time seek markers.
+- Captured mob equipment (hand/offhand and armor slots), pose and movement flags, shown as approximate gear meshes in the 3D preview.
 - Optional authenticated server-hosted cloud replay library with HTTPS API upload, list, download and delete. Cloud files are stored on the Paper server's disk; this is not a third-party hosted storage provider.
 - Optional Fabric 1.21.11 client companion with /rsc start|stop|status that records local-player sidecar metadata.
 - Browser editor can merge client-events.ndjson from a combined ZIP using wall-clock timestamps.
@@ -55,11 +57,11 @@ Never expose the raw plugin download port directly to the public internet. Keep 
 
 ## Known limitations — not a full Flashback-equivalent renderer yet
 - Chunk reconstruction only includes chunks Paper reports as already sent to the recording player during the recording. Chunks outside that sent set, or chunks the player never receives, cannot be reconstructed.
-- Block state geometry is approximated from common block-state strings. Textures/resource packs, block entities, sign text, tile inventories, biome/lighting data, redstone state and all world metadata are not fully reconstructed.
-- Entity previews now include additional species-specific procedural rigs and animation controllers (including bats, bees, wardens, iron golems, guardians, blazes, ender dragons and phantoms), but remain approximations rather than Minecraft's exact baked models, player skins, armor/equipment layers or full vanilla animation controllers.
-- The Fabric sidecar captures selected local-player metadata; it does not capture all client-rendered particles, sounds, shaders or entity animation states.
-- The editor now supports independent timing offsets and in/out ranges for player, world, entity and camera tracks, plus portable edit-project JSON. Dedicated audio/effect lanes, transitions, keyframe curves and a full professional compositor remain future work.
-- IndexedDB is local to one browser/device. There is no hosted cloud upload/sync service or multi-user replay library.
+- Block state geometry is approximated from common block-state strings. Sign text and basic container item snapshots are recorded and shown as scene labels, not fully interactive block entities. Textures/resource packs, exact voxel collision shapes, biome/lighting data, redstone state and all world metadata are not fully reconstructed.
+- Entity previews include species-specific procedural rigs and animation controllers, plus captured equipment/pose metadata. They remain approximations rather than Minecraft's exact baked models, player skins, texture layers or full vanilla animation controllers.
+- The Fabric sidecar captures selected local-player metadata; it does not capture all client-rendered particles, sounds, shaders or exact entity animation states.
+- The editor supports independent timing offsets and in/out ranges for player, world, entity and camera tracks, portable edit-project JSON, editable camera keyframe timing and categorized event/effect marker lanes. Dedicated audio playback/mixing, transitions and a full professional compositor remain future work.
+- IndexedDB is local to one browser/device. An optional authenticated cloud API stores replays on the Paper server's disk; it requires server configuration, HTTPS reverse proxy and owner-provided hosting. It is not a managed third-party cloud service.
 - Browser video export uses the device CPU and memory. Large replays and high-resolution exports may fail on lower-memory Android devices; try shorter clips and 720p.
 - GitHub Actions build success confirms compilation and bundling only. Live Paper-server testing, Fabric client testing and Android browser runtime/export testing are still required before calling this production-ready.
 
