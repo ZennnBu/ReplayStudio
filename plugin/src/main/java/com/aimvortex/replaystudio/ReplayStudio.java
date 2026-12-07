@@ -359,7 +359,7 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
         }
     }
 
-    private String entityEquipmentJson(Entity entity) {
+    private static String entityEquipmentJson(Entity entity) {
         if (!(entity instanceof org.bukkit.entity.LivingEntity living) || living.getEquipment() == null) return "{}";
         StringBuilder json = new StringBuilder("{");
         org.bukkit.inventory.EquipmentSlot[] slots = {
@@ -466,7 +466,10 @@ public final class ReplayStudio extends JavaPlugin implements Listener, CommandE
                 ",\"helmet\":" + quote(player.getInventory().getHelmet() == null ? "AIR" : player.getInventory().getHelmet().getType().name()) +
                 ",\"chestplate\":" + quote(player.getInventory().getChestplate() == null ? "AIR" : player.getInventory().getChestplate().getType().name()) +
                 ",\"leggings\":" + quote(player.getInventory().getLeggings() == null ? "AIR" : player.getInventory().getLeggings().getType().name()) +
-                ",\"boots\":" + quote(player.getInventory().getBoots() == null ? "AIR" : player.getInventory().getBoots().getType().name()) + "}";
+                ",\"boots\":" + quote(player.getInventory().getBoots() == null ? "AIR" : player.getInventory().getBoots().getType().name()) +
+                ",\"equipment\":" + entityEquipmentJson(player) +
+                ",\"pose\":" + quote(player.getPose().name()) +
+                ",\"swimming\":" + player.isSwimming() + ",\"gliding\":" + player.isGliding() + "}";
     }
 
     private static String position(Location l) {
