@@ -71,6 +71,25 @@
             <button id="add-keyframe" class="button full" disabled>＋ Save camera keyframe</button>
             <div id="keyframes" class="keyframe-list"><span class="muted">No keyframes yet</span></div>
           </section>
+          <section class="side-card" id="advanced-mount">
+            <span class="eyebrow">ADVANCED EDITOR</span>
+            <h2>Tracks & replay library</h2>
+            <div class="track-list">
+              <label><input type="checkbox" data-track="player" checked> Player</label>
+              <label><input type="checkbox" data-track="blocks" checked> World / blocks</label>
+              <label><input type="checkbox" data-track="entities" checked> Entities</label>
+              <label><input type="checkbox" data-track="camera" checked> Camera motion</label>
+            </div>
+            <div class="camera-tools">
+              <button id="advanced-add-key" class="button full" disabled>＋ Add camera key</button>
+              <div id="advanced-keyframes" class="keyframe-list"><span class="muted">No camera keys</span></div>
+            </div>
+            <div class="library-tools">
+              <div class="range-label"><span>Saved on this device</span><button id="library-refresh" class="button">Refresh</button></div>
+              <div id="replay-library" class="library-list"><span class="muted">No saved replays</span></div>
+            </div>
+            <p class="help">Imported replay ZIPs are stored in this browser on this device. They are not uploaded to a remote server.</p>
+          </section>
           <section class="side-card export-card">
             <span class="eyebrow">FINAL OUTPUT</span>
             <h2>Export video</h2>

@@ -4,6 +4,7 @@ import JSZip from 'jszip';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { fetchFile, toBlobURL } from '@ffmpeg/util';
 import './style.css';
+import './advanced.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -20,6 +21,7 @@ const ui = {
 let scene, camera, renderer, controls, player, playerHead, grid, replay=null, samples=[], blockEvents=[];
 let duration=0, current=0, playing=false, lastFrame=0, trimStart=0, trimEnd=0, cameraKeys=[];
 let blockMeshes=new Map(), blockCursor=0, lastBlockTime=-1, entityMeshes=new Map(), entitySamples=[], ffmpeg=null, ffmpegLoading=null;
+const trackVisibility={player:true,blocks:true,entities:true,camera:true};
 
 function initScene(){
   scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b101c); scene.fog=new THREE.Fog(0x0b101c,45,180);
@@ -65,13 +67,33 @@ function interpolate(t){
   const yawDelta=THREE.MathUtils.euclideanModulo(yawB-yawA+180,360)-180;
   return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,yaw:yawA+yawDelta*f};
 }
+function makeBlockMesh(data){
+  const material=new THREE.MeshStandardMaterial({color:materialColor(data.material),roughness:.92});
+  const state=String(data.block_data||'');
+  const group=new THREE.Group();
+  const add=(geometry,x=0,y=0,z=0)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);group.add(mesh);};
+  if(state.includes('_slab[')){
+    const top=/type=top/.test(state);add(new THREE.BoxGeometry(1,.5,1),0,top?.25:-.25,0);
+  }else if(state.includes('_stairs[')){
+    const facing=(state.match(/facing=(north|south|east|west)/)||[])[1]||'north';
+    const half=(state.match(/half=(top|bottom)/)||[])[1]||'bottom';
+    add(new THREE.BoxGeometry(1,.5,1),0,half==='top'?.25:-.25,0);
+    const step=new THREE.Mesh(new THREE.BoxGeometry(1,.5,.5),material);
+    step.position.set(0,half==='top'?-.25:.25,facing==='north'?.25:facing==='south'?-.25:0);
+    if(facing==='east'||facing==='west'){step.geometry.dispose();step.geometry=new THREE.BoxGeometry(.5,.5,1);step.position.set(facing==='east'?.25:-.25,half==='top'?-.25:.25,0);}
+    group.add(step);
+  }else{
+    add(new THREE.BoxGeometry(1,1,1));
+  }
+  return group;
+}
 function rebuildBlocks(t){
   if(t<lastBlockTime){clearBlocks();}
   while(blockCursor<blockEvents.length&&blockEvents[blockCursor].t<=t){
     const ev=blockEvents[blockCursor++],d=ev.data||{},key=[d.world,d.x,d.y,d.z].join(':');
     if(ev.type==='block_break'){const old=blockMeshes.get(key);if(old){scene.remove(old);blockMeshes.delete(key);}continue;}
     if((ev.type==='block_place'||ev.type==='world_snapshot_block')&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number.isFinite(d.z)){
-      const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:materialColor(d.material),roughness:.9}));
+      const mesh=makeBlockMesh(d);
       mesh.position.set(d.x,d.y+.5,d.z);scene.add(mesh);blockMeshes.set(key,mesh);
     }
   }
@@ -81,12 +103,46 @@ function materialColor(name=''){
   const n=String(name).toLowerCase();if(n.includes('diamond'))return 0x48d8e8;if(n.includes('gold'))return 0xf4c542;if(n.includes('iron'))return 0xb9c1cc;if(n.includes('wood')||n.includes('plank'))return 0x9b7048;if(n.includes('stone')||n.includes('cobble'))return 0x818995;if(n.includes('dirt')||n.includes('grass'))return 0x63864b;return 0x9c83dc;
 }
 function applyCamera(t){
-  if(cameraKeys.length<2)return;
+  if(!trackVisibility.camera||cameraKeys.length<1)return;
+  if(cameraKeys.length===1){camera.position.fromArray(cameraKeys[0].position);controls.target.fromArray(cameraKeys[0].target);return;}
   const keys=[...cameraKeys].sort((a,b)=>a.t-b.t);let a=keys[0],b=keys[keys.length-1];
   for(let i=1;i<keys.length;i++){if(keys[i].t>=t){a=keys[i-1];b=keys[i];break;}}
   const f=b.t===a.t?0:THREE.MathUtils.clamp((t-a.t)/(b.t-a.t),0,1);
   camera.position.set(...a.position).lerp(new THREE.Vector3(...b.position),f);
   controls.target.set(...a.target).lerp(new THREE.Vector3(...b.target),f);
+}
+function makeEntityModel(typeName){
+  const type=String(typeName||'').toLowerCase();
+  const group=new THREE.Group();
+  const humanoid=/player|zombie|skeleton|creeper|villager|witch|pillager|piglin|husk|drowned|stray/.test(type);
+  const animal=/cow|pig|sheep|wolf|cat|fox|horse|llama|goat|rabbit|chicken/.test(type);
+  const color=type.includes('skeleton')||type.includes('stray')?0xd7d9d5:
+    type.includes('zombie')||type.includes('drowned')||type.includes('husk')?0x668d64:
+    type.includes('creeper')?0x4d9b4c:animal?0x9a7958:0xb18a68;
+  const mat=new THREE.MeshStandardMaterial({color,roughness:.88});
+  const dark=new THREE.MeshStandardMaterial({color:0x303342,roughness:.95});
+  const part=(name,geometry,x,y,z,material=mat)=>{const pivot=new THREE.Group();pivot.name=name;pivot.position.set(x,y,z);const mesh=new THREE.Mesh(geometry,material);pivot.add(mesh);group.add(pivot);return pivot;};
+  if(humanoid){
+    const body=part('body',new THREE.BoxGeometry(.48,.72,.28),0,1.05,0);
+    const head=part('head',new THREE.BoxGeometry(.42,.42,.42),0,1.64,0);
+    const leftArm=part('leftArm',new THREE.BoxGeometry(.2,.62,.22),-.36,1.08,0);
+    const rightArm=part('rightArm',new THREE.BoxGeometry(.2,.62,.22),.36,1.08,0);
+    const leftLeg=part('leftLeg',new THREE.BoxGeometry(.22,.62,.24),-.13,.38,0);
+    const rightLeg=part('rightLeg',new THREE.BoxGeometry(.22,.62,.24),.13,.38,0);
+    group.userData.limbs=[leftArm,rightArm,leftLeg,rightLeg];
+    if(type.includes('skeleton')){body.children[0].material=dark;leftArm.children[0].material=dark;rightArm.children[0].material=dark;leftLeg.children[0].material=dark;rightLeg.children[0].material=dark;}
+  }else if(animal){
+    part('body',new THREE.BoxGeometry(.72,.55,1.05),0,.72,0);
+    part('head',new THREE.BoxGeometry(.48,.48,.48),0,1.02,-.62);
+    const legs=[];
+    for(const x of [-.23,.23])for(const z of [-.34,.34])legs.push(part('leg',new THREE.BoxGeometry(.17,.48,.17),x,.24,z));
+    group.userData.limbs=legs;
+  }else{
+    part('body',new THREE.BoxGeometry(.7,.8,.55),0,.7,0);
+    part('head',new THREE.BoxGeometry(.55,.55,.55),0,1.35,0);
+  }
+  group.userData.modelType=type;
+  return group;
 }
 function renderEntities(t){
   const latest=new Map(), next=new Map(), removed=new Set();
@@ -109,15 +165,19 @@ function renderEntities(t){
     }
     let mesh=entityMeshes.get(id);
     if(!mesh){
-      const color=String(d.type||'').includes('PLAYER')?0xe2b36f:0x9b83dc;
-      mesh=new THREE.Mesh(new THREE.BoxGeometry(.65,1.25,.65),new THREE.MeshStandardMaterial({color,roughness:.8}));
+      mesh=makeEntityModel(d.type);
       scene.add(mesh);entityMeshes.set(id,mesh);
     }
-    mesh.position.set(x,y+.62,z);
+    mesh.position.set(x,y,z);
     mesh.rotation.y=-yaw*Math.PI/180;
+    const limbs=mesh.userData.limbs||[];const speed=Math.hypot(Number(d.vx)||0,Number(d.vz)||0);const swing=Math.min(.75,speed*3.5)*Math.sin(t/90);
+    limbs.forEach((limb,index)=>{limb.rotation.x=swing*(index%2===0?1:-1);});
   }
 }
 function renderAt(t){
+  player.visible=trackVisibility.player;
+  for(const mesh of blockMeshes.values())mesh.visible=trackVisibility.blocks;
+  for(const mesh of entityMeshes.values())mesh.visible=trackVisibility.entities;
   const p=interpolate(t);if(p){player.position.set(p.x,p.y+.75,p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;}
   rebuildBlocks(t);renderEntities(t);applyCamera(t);renderer.render(scene,camera);
 }
@@ -165,6 +225,7 @@ async function importFile(file){
       if(clientFile)clientEventsText=await clientFile.async('text');
     }else throw new Error('Import a replay ZIP containing manifest.json and events.ndjson.');
     parseReplay(manifestText,eventsText,clientEventsText);
+    window.dispatchEvent(new CustomEvent('replaystudio:loaded',{detail:{file,name:file.name}}));
   }catch(err){alert('Could not open replay: '+err.message);}
 }
 function setTrim(){
@@ -233,4 +294,13 @@ ui.trimIn.addEventListener('input',setTrim);ui.trimOut.addEventListener('input',
 ui.addKeyframe.addEventListener('click',()=>{if(!replay)return;cameraKeys.push({t:current,position:camera.position.toArray(),target:controls.target.toArray()});ui.keyframes.innerHTML='';cameraKeys.sort((a,b)=>a.t-b.t).forEach((k,i)=>{const row=document.createElement('div');row.className='keyframe-item';row.textContent='Keyframe '+(i+1)+' · '+fmt(k.t);ui.keyframes.append(row);});});
 ui.resetCamera.addEventListener('click',()=>{camera.position.set(18,15,22);controls.target.set(0,2,0);controls.update();});
 ui.export.addEventListener('click',exportVideo);
+window.ReplayStudioBridge={
+  loadReplayFile(file){return importFile(file);},
+  setTrackVisible(name,visible){if(!(name in trackVisibility))return;trackVisibility[name]=Boolean(visible);renderAt(current);},
+  addCameraKeyframe(){if(!replay)return null;cameraKeys.push({t:current,position:camera.position.toArray(),target:controls.target.toArray()});cameraKeys.sort((a,b)=>a.t-b.t);return cameraKeys.length-1;},
+  getCameraKeyframes(){return cameraKeys.map((key,index)=>({index,t:key.t}));},
+  seekCameraKeyframe(index){const key=cameraKeys[index];if(!key)return;current=key.t;renderAt(current);updateTime();},
+  removeCameraKeyframe(index){if(index<0||index>=cameraKeys.length)return;cameraKeys.splice(index,1);renderAt(current);},
+  getReplayInfo(){return replay?{id:replay.manifest.replay_id||replay.manifest.owner_name||'Replay',duration}:null;}
+};
 initScene();
