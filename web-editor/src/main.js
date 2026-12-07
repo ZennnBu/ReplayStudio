@@ -66,7 +66,7 @@ function interpolate(t){
   const a=lo.data,b=hi.data,span=Math.max(1,hi.t-lo.t),f=Math.max(0,Math.min(1,(t-lo.t)/span));
   const yawA=Number(a.yaw)||0,yawB=Number(b.yaw)||0;
   const yawDelta=THREE.MathUtils.euclideanModulo(yawB-yawA+180,360)-180;
-  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,yaw:yawA+yawDelta*f};
+  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,yaw:yawA+yawDelta*f,equipment:f<.5?(a.equipment||{}):(b.equipment||{})};
 }
 function makeBlockMesh(data){
   const material=new THREE.MeshStandardMaterial({color:materialColor(data.material),roughness:.92});
@@ -378,7 +378,7 @@ function renderAt(t){
   for(const mesh of blockMeshes.values())mesh.visible=trackVisibility.blocks&&blockClock.active;
   for(const mesh of entityMeshes.values())mesh.visible=trackVisibility.entities&&entityClock.active;
   const p=playerClock.active?interpolate(playerClock.time):null;
-  if(p){player.position.set(p.x,p.y+.75,p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;}
+  if(p){applyEntityEquipment(player,p.equipment);player.position.set(p.x,p.y+.75,p.z);player.rotation.y=-(p.yaw||0)*Math.PI/180;}
   rebuildBlocks(blockClock.active?blockClock.time:-1);
   rebuildTileEntities(blockClock.active?blockClock.time:-1);
   if(entityClock.active)renderEntities(entityClock.time);else renderEntities(-1);
